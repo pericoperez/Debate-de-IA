@@ -84,7 +84,7 @@ Qué se hizo (todo en `D:\Jaume\mesa-debate-ia`):
 | Pruebas | Los JSON de las pruebas 1–3 usan los nuevos ids. Prueba 4: la misma pregunta cambiando Mistral de `esceptica` a `empatica`. Script de la interfaz solo con teclado y capturas | `pruebas/*` |
 | Documentación | README (perfiles, NDJSON, interfaz), `pruebas/README.md` y este archivo | |
 
-Resultados: ver la sección 6. Estado: **revisado por el usuario y subido a GitHub (2 de diciembre de 2026). Aún no desplegado en Vercel.**
+Resultados: ver la sección 6. Estado: **revisado por el usuario, subido a GitHub y desplegado en Vercel (2 de diciembre de 2026)**. El despliegue lo lanzó el propio push (ver sección 5).
 
 ## 3. Entorno instalado en este PC
 
@@ -114,6 +114,7 @@ Vercel /api/debate ──HTTPS + Bearer token──► túnel Cloudflare ──�
 - El proxy exige el token: sin él responde 401. Solo deja pasar `GET /api/tags`, `GET /api/version` y `POST /api/chat`; el resto responde 403.
 - La moderación se pide **en streaming** porque Cloudflare corta las respuestas que no envían datos en unos 100 s.
 - `.vercelignore` impide subir `.env*` y `logs/` al desplegar con la CLI.
+- **Cada push a `main` en GitHub despliega en producción automáticamente**: el proyecto de Vercel está conectado al repositorio. Por eso, hacer push equivale a publicar en el link de entrega.
 - **Requisito: este PC debe estar encendido**, con Ollama, el proxy y `cloudflared` abiertos, también mientras el profesor lo corrige.
 
 ### Cómo volver a ponerlo en marcha (después de reiniciar el PC)
@@ -216,7 +217,7 @@ Los resultados de 0613 en `pruebas/resultados/` se obtuvieron con el catálogo a
 - [ ] Activar la verificación en dos pasos en Vercel: https://vercel.com/account/settings/authentication
 - [ ] Mantener el PC encendido, con el túnel abierto, hasta que se corrija la entrega. Si se reinicia, ejecutar `tunel\iniciar.ps1`.
 - [x] Ampliación revisada por el usuario y subida a GitHub.
-- [ ] **Desplegar la ampliación en Vercel** cuando el usuario lo pida:
+- [x] Ampliación desplegada en Vercel (automáticamente, con el push). Si hiciera falta volver a desplegar a mano:
   - desplegar en Vercel con `tunel\iniciar.ps1` o con `npx vercel deploy --prod --yes`.
 
   Las variables de Vercel ya están configuradas (`OPENAI_API_KEY`, `MISTRAL_API_KEY`, `OLLAMA_URL`, `OLLAMA_PROXY_TOKEN`). Hay que comprobar que `OLLAMA_URL` es la del túnel actual.
@@ -236,7 +237,7 @@ Los resultados de 0613 en `pruebas/resultados/` se obtuvieron con el catálogo a
 | `f061a88` | Arreglo del despliegue: `/api/health` dinámico y valores de entorno saneados |
 | `ac7c049` | `memory.md` con este resumen |
 | `fe929f4` | Proyecto movido a `D:\Jaume\mesa-debate-ia`; `iniciar.ps1` reintenta la comprobación final |
-| *(este commit)* | Ampliación: 8 personalidades, debate recorrible (streaming, navegación, filtro, Reproducir/Pausar), diseño neumórfico, sugerencia con Tab y lectura en voz alta con una voz por bot. Revisado por el usuario y subido a GitHub con su permiso (sin desplegar en Vercel) |
+| `5f4efc8` | Ampliación: 8 personalidades, debate recorrible (streaming, navegación, filtro, Reproducir/Pausar), diseño neumórfico, sugerencia con Tab y lectura en voz alta con una voz por bot. Revisado por el usuario y subido a GitHub con su permiso. El push desplegó en Vercel automáticamente |
 
 ## 11. Registro de cambios
 
@@ -260,3 +261,5 @@ Cada cambio se apunta aquí (ver la regla al principio) con la fecha, qué se ca
 | 2026-12-02 | Una voz distinta por bot (OpenAI → Pablo, Mistral → Helena, DeepSeek → Laura) con tono propio, nombre de la voz visible y botón «Escuchar la síntesis» con la voz de DeepSeek | `useNarrator.ts`, `DebateApp.tsx`, `page.module.css` | Petición del usuario: distinguir a los bots por la voz |
 | 2026-12-02 | Prueba sin sonido ni coste `pruebas/voz-simulada.mjs` (8/8) | `pruebas/voz-simulada.mjs` | Verificar la voz sin altavoces ni llamadas de pago |
 | 2026-12-02 | Commit y push a GitHub de toda la ampliación | — | Orden del usuario tras revisarla |
+| 2026-12-02 | Push de `5f4efc8` (se reintentó porque el aula se quedó sin internet un rato). Vercel lo desplegó solo; producción comprobada: `/api/health` correcto, Ollama alcanzable por el túnel | — | Descubierto: Vercel está conectado a GitHub |
+| 2026-12-02 | Pendiente de decisión: cómo puede corregir el profesor si este PC está apagado. Se propuso que, si el túnel no responde, la síntesis la genere el navegador con el Ollama del profesor, como en `prompt-ollama-vercel.md` | — | Pregunta del usuario |
