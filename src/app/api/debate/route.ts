@@ -6,6 +6,8 @@
 //   línea, para que la interfaz muestre cada intervención en cuanto existe mientras DeepSeek modera.
 // En los dos casos, la validación y la comprobación de Ollama se hacen ANTES de llamar a OpenAI y Mistral
 // y sus errores se devuelven como JSON normal con su código HTTP.
+// Con `"moderation": "navegador"` el servidor solo hace el debate (no llama a Ollama) y devuelve
+// `moderation: null`: la síntesis la genera el navegador con el Ollama de su ordenador (ver README).
 import type { DebateResponse, DebateStreamEvent, ErrorResponse } from "@/lib/debate-types";
 import { DebateError, participantsOf, precheckOllama, runDebate } from "@/lib/server/debate";
 import { log } from "@/lib/server/log";
@@ -51,13 +53,16 @@ export async function POST(request: Request): Promise<Response> {
     mistral_profile: req.profiles.mistral,
     rounds: req.rounds,
     modo: streaming ? "streaming" : "json",
+    moderacion: req.moderation,
   });
 
   // 2) Comprobación de Ollama (sin gastar llamadas a OpenAI/Mistral si la moderadora no está).
-  try {
-    await precheckOllama(requestId);
-  } catch (err) {
-    return failure(requestId, err);
+  if (req.moderation === "servidor") {
+    try {
+      await precheckOllama(requestId);
+    } catch (err) {
+      return failure(requestId, err);
+    }
   }
 
   // 3) Debate + moderación.

@@ -162,6 +162,23 @@ correctas** y **1 sola petición** a `/api/debate` (la pregunta con solo espacio
 Capturas en [`capturas-ampliacion/`](capturas-ampliacion/): inicio, pregunta vacía, foco en un selector, cargando, primer turno
 antes de la síntesis, resultado, navegación filtrada con foco y pantalla estrecha.
 
+### Respaldo: síntesis desde el navegador (añadido después)
+
+Para revisar la web con este equipo apagado. Se probó en local, arrancando el servidor con `OLLAMA_URL=http://127.0.0.1:9`, un
+puerto sin nada: el servidor no llega a Ollama, pero el navegador sí llega al Ollama de este ordenador.
+
+Pruebas:
+1. **Servidor sin Ollama, navegador con Ollama** (1 ronda):
+   - el navegador pide `moderation: "navegador"`;
+   - el servidor hace los 2 turnos y registra `→ moderación en el navegador` sin llamar a Ollama;
+   - la síntesis se genera en el navegador en 36 s y su cabecera dice «Ollama de este ordenador».
+2. **Sin Ollama en ningún sitio** (simulando que el navegador tampoco llega):
+   - aparece el error «La moderadora (DeepSeek en Ollama) no está disponible…» con los pasos para instalarlo;
+   - **0 peticiones** a `/api/debate` y 0 llamadas a modelos.
+3. **Camino normal** (servidor con Ollama), por curl: **200** con la síntesis `via: "servidor"`.
+4. **Validación:** `"moderation": "pirata"` da **400** `INVALID_INPUT`.
+5. **Sin `moderation` y con el servidor sin Ollama**, por curl: sigue dando **503** `PROVIDER_UNAVAILABLE` en la fase `comprobacion`, como en 0613.
+
 ### Lectura en voz alta (añadida después)
 
 Script: [`voz-simulada.mjs`](voz-simulada.mjs) (`node pruebas/voz-simulada.mjs <carpeta>`). **No suena y no llama a los modelos.**

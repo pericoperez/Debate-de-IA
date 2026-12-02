@@ -53,7 +53,6 @@ async function tabTo(pred, back = false, max = 40) {
   }
   throw new Error("No se llegó con Tab al elemento buscado");
 }
-const counter = () => ev(`document.querySelector("[class*=counter]")?.textContent ?? ""`);
 
 // Simula /api/debate (NDJSON) con un debate guardado: no llama a ningún modelo.
 const saved = JSON.parse(fs.readFileSync(new URL("./resultados-ampliacion/4b-mistral-empatica.json", import.meta.url), "utf8"));

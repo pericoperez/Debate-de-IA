@@ -9,6 +9,28 @@ Los avatares de cada IA son el Web Component [BoopFace](https://github.com/CX-Ar
 
 **Versión desplegada: https://debate-de-ia.vercel.app** · Resumen del trabajo y cómo retomarlo: [`memory.md`](memory.md)
 
+## Cómo revisarlo en https://debate-de-ia.vercel.app
+
+La moderadora (DeepSeek) se ejecuta con **Ollama**, como pide el enunciado. La web lo busca en dos sitios, por orden:
+
+1. **El Ollama del autor**, a través de un túnel seguro. Funciona cuando su ordenador está encendido. No hay que hacer nada.
+2. **El Ollama de tu ordenador**, si el del autor no responde. OpenAI y Mistral siguen debatiendo en el servidor de Vercel
+   (las claves no salen de allí) y tu navegador pide la síntesis a tu Ollama. Hace falta, una sola vez:
+
+   ```powershell
+   # Windows (PowerShell). En macOS: launchctl setenv OLLAMA_ORIGINS "https://debate-de-ia.vercel.app"
+   ollama pull deepseek-r1:8b
+   setx OLLAMA_ORIGINS "https://debate-de-ia.vercel.app"
+   # Cierra Ollama (icono de la bandeja → Quit Ollama) y vuelve a abrirlo para que lea la variable.
+   ```
+
+   Usa Chrome o Edge y, si preguntan si la web puede acceder a la red local o a otros dispositivos, acepta.
+   Safari no permite que una web use `localhost`.
+
+Antes de cada debate, la web comprueba cuál de los dos está disponible. **Si no hay ninguno, no llama a OpenAI ni a Mistral**
+y explica qué falta. La cabecera de la síntesis indica dónde se generó: «Ollama del servidor» u «Ollama de este ordenador».
+También se puede ejecutar todo en local siguiendo la puesta en marcha.
+
 ## Puesta en marcha
 
 ```powershell
@@ -71,6 +93,8 @@ Perfiles válidos (las 8 personalidades del enunciado de la ampliación):
 | `conciliadora` | Conciliadora | Busca puntos en común y propone acuerdos entre posturas distintas. |
 
 `rounds` es opcional (1–3, por defecto 2; cada ronda son 2 turnos).
+`moderation` es opcional: `"servidor"` (por defecto) o `"navegador"`. Con `"navegador"`, el servidor solo hace el debate (no llama
+a Ollama) y responde `moderation: null`; la síntesis la genera el navegador (ver «Cómo revisarlo»). Cualquier otro valor da 400.
 
 **200** — cada turno indica quién habla; la síntesis de la moderadora va aparte, en `moderation`:
 

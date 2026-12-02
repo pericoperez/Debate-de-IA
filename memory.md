@@ -114,6 +114,12 @@ Vercel /api/debate ──HTTPS + Bearer token──► túnel Cloudflare ──�
 - El proxy exige el token: sin él responde 401. Solo deja pasar `GET /api/tags`, `GET /api/version` y `POST /api/chat`; el resto responde 403.
 - La moderación se pide **en streaming** porque Cloudflare corta las respuestas que no envían datos en unos 100 s.
 - `.vercelignore` impide subir `.env*` y `logs/` al desplegar con la CLI.
+- **Respaldo si este PC está apagado** (añadido el 2 de diciembre de 2026). Antes de cada debate, el navegador mira `/api/health`:
+  - si el servidor llega a Ollama, la síntesis la hace el servidor, como siempre;
+  - si no, comprueba `http://localhost:11434` en el ordenador de quien usa la web (`checkBrowserOllama`) y, si está disponible, envía `moderation: "navegador"`. El servidor solo hace el debate y el navegador pide la síntesis a ese Ollama (`moderateInBrowser`), con las mismas instrucciones (`src/lib/moderation.ts`);
+  - si no hay ninguno, muestra un error con los pasos para instalarlo **sin llamar a OpenAI ni a Mistral**.
+
+  Quien revise necesita Ollama con `deepseek-r1:8b`, `OLLAMA_ORIGINS=https://debate-de-ia.vercel.app` y Chrome o Edge (instrucciones en el README, «Cómo revisarlo»). **No se ha probado todavía desde Vercel** con el Ollama de otro ordenador: en local, el origen `localhost:3000` ya está permitido por defecto.
 - **Cada push a `main` en GitHub despliega en producción automáticamente**: el proyecto de Vercel está conectado al repositorio. Por eso, hacer push equivale a publicar en el link de entrega.
 - **Requisito: este PC debe estar encendido**, con Ollama, el proxy y `cloudflared` abiertos, también mientras el profesor lo corrige.
 
@@ -208,6 +214,10 @@ Los resultados de 0613 en `pruebas/resultados/` se obtuvieron con el catálogo a
 - **Ampliación: «Siguiente» perdía el foco al llegar al último turno**, porque quedaba `disabled`. Se cambió a `aria-disabled`: se ve igual y el foco se queda.
 - **Ampliación: el textarea cortaba la pregunta en el móvil.** Ahora crece con el texto (`field-sizing: content`).
 - **Voz: una prueba lanzó un debate real por error** (unos céntimos). La simulación de `/api/debate` tenía un salto de línea literal dentro de una cadena; el script inyectado fallaba en silencio y se usaba el `fetch` real. Se corrigió con `String.fromCharCode(10)`, y la prueba ahora se aborta si la simulación no está activa.
+- **Respaldo: dos debates reales lanzados por error en las pruebas** (unos céntimos):
+  - Al reiniciar el servidor de desarrollo, `TaskStop` cerró la consola pero **no** el proceso de Next, que seguía ocupando el puerto 3000, así que el servidor nuevo no arrancó. Un `curl` que debía dar 503 lanzó un debate real (`857e23d2`).
+  - Ahora, antes de cada prueba, se cierran los procesos `node` de este proyecto y se comprueba en `/api/health` que el servidor usa el Ollama esperado.
+  - El otro debate real (`e6517273`, 1 ronda) sí era intencionado: era la prueba del respaldo.
 - **Voz: las pruebas con voz real suenan por los altavoces** (Chrome usa las voces de Windows aunque vaya con `--mute-audio`). Por eso la prueba guardada usa una voz simulada.
 - **Ampliación: los modelos a veces escriben `*cursiva*`.** Ahora se muestra como énfasis en lugar de con asteriscos.
 
@@ -238,6 +248,8 @@ Los resultados de 0613 en `pruebas/resultados/` se obtuvieron con el catálogo a
 | `ac7c049` | `memory.md` con este resumen |
 | `fe929f4` | Proyecto movido a `D:\Jaume\mesa-debate-ia`; `iniciar.ps1` reintenta la comprobación final |
 | `5f4efc8` | Ampliación: 8 personalidades, debate recorrible (streaming, navegación, filtro, Reproducir/Pausar), diseño neumórfico, sugerencia con Tab y lectura en voz alta con una voz por bot. Revisado por el usuario y subido a GitHub con su permiso. El push desplegó en Vercel automáticamente |
+| `3937b0a` | `memory.md`: registra el push y que Vercel despliega solo desde GitHub |
+| *(este commit)* | Respaldo: si este equipo está apagado, la síntesis la genera el navegador con el Ollama de quien revisa; sección «Cómo revisarlo» en el README |
 
 ## 11. Registro de cambios
 
@@ -262,4 +274,7 @@ Cada cambio se apunta aquí (ver la regla al principio) con la fecha, qué se ca
 | 2026-12-02 | Prueba sin sonido ni coste `pruebas/voz-simulada.mjs` (8/8) | `pruebas/voz-simulada.mjs` | Verificar la voz sin altavoces ni llamadas de pago |
 | 2026-12-02 | Commit y push a GitHub de toda la ampliación | — | Orden del usuario tras revisarla |
 | 2026-12-02 | Push de `5f4efc8` (se reintentó porque el aula se quedó sin internet un rato). Vercel lo desplegó solo; producción comprobada: `/api/health` correcto, Ollama alcanzable por el túnel | — | Descubierto: Vercel está conectado a GitHub |
-| 2026-12-02 | Pendiente de decisión: cómo puede corregir el profesor si este PC está apagado. Se propuso que, si el túnel no responde, la síntesis la genere el navegador con el Ollama del profesor, como en `prompt-ollama-vercel.md` | — | Pregunta del usuario |
+| 2026-12-02 | Pregunta del usuario: cómo puede corregir el profesor si este PC está apagado. Se eligió el respaldo en el navegador | — | Pregunta del usuario |
+| 2026-12-02 | Respaldo: si el servidor no llega a Ollama, la síntesis la genera el navegador con el Ollama de quien usa la web. El debate acepta `moderation: "servidor" \| "navegador"` (validado). Las instrucciones de la moderadora están en un módulo compartido. La síntesis indica dónde se generó y, si no hay ningún Ollama, se muestra un error sin gasto | `src/lib/moderation.ts` (nuevo), `debate-types.ts`, `validation.ts`, `debate.ts`, `route.ts`, `streamReply.ts`, `DebateApp.tsx` | Petición del usuario: que funcione sin este equipo |
+| 2026-12-02 | README: sección «Cómo revisarlo» con los pasos para el Ollama de quien revisa. Pruebas del respaldo documentadas | `README.md`, `pruebas/README.md` | Que el profesor sepa qué hacer |
+| 2026-12-02 | Limpieza de dos avisos del lint (`LABEL` sin usar en `debate.ts`; función sin usar en `voz-simulada.mjs`) | `debate.ts`, `pruebas/voz-simulada.mjs` | Lint limpio |

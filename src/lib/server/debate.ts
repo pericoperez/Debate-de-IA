@@ -1,11 +1,11 @@
 // Orquestación del debate: OpenAI y Mistral se alternan y DeepSeek (Ollama) modera al final.
 import type { Debater, DebateRequest, DebateResponse, Moderation, Turn } from "@/lib/debate-types";
+import { moderationMessages, MODERATION_SCHEMA, type RawModeration, toModeration } from "@/lib/moderation";
 import { PERSONALITIES } from "@/lib/personalities";
 import { ProviderError } from "./errors";
 import { log } from "./log";
 import { callMistral, callOllamaJson, callOpenAI, checkOllama, config, type ChatMessage } from "./providers";
 
-const LABEL: Record<Debater, string> = { openai: "OpenAI", mistral: "Mistral" };
 const CALL: Record<Debater, (m: ChatMessage[]) => Promise<string>> = { openai: callOpenAI, mistral: callMistral };
 
 /** Error del debate que conserva los turnos generados antes del fallo. */
@@ -63,54 +63,13 @@ export function buildMessages(speaker: Debater, req: Required<DebateRequest>, tu
   }, []);
 }
 
-const MODERATION_SCHEMA = {
-  type: "object",
-  properties: {
-    acuerdos: { type: "array", items: { type: "string" } },
-    desacuerdos: { type: "array", items: { type: "string" } },
-    cuestion_abierta: { type: "string" },
-  },
-  required: ["acuerdos", "desacuerdos", "cuestion_abierta"],
-};
-
 async function moderate(requestId: string, req: Required<DebateRequest>, turns: Turn[]): Promise<Moderation> {
-  const transcript = turns
-    .map((t) => `[Turno ${t.turn}] ${LABEL[t.speaker]} (${t.profileName}): ${t.text}`)
-    .join("\n\n");
-
-  const messages: ChatMessage[] = [
-    {
-      role: "system",
-      content:
-        "Eres la moderadora imparcial de una mesa de debate. Lee el diálogo y devuelve SOLO un JSON con: " +
-        "'acuerdos' (2-4 puntos en los que ambos participantes coinciden), " +
-        "'desacuerdos' (2-4 puntos en los que discrepan, indicando quién defiende qué) y " +
-        "'cuestion_abierta' (una única pregunta que el debate deja sin resolver). " +
-        "Básate únicamente en las intervenciones. Escribe en español, con frases breves.",
-    },
-    { role: "user", content: `Pregunta del debate: «${req.question}»\n\nDiálogo:\n${transcript}` },
-  ];
-
   const { model } = config.ollama;
   const started = Date.now();
   log(requestId, "→ llamada ollama", { stage: "moderacion", model, url: config.ollama.url });
-  const result = await callOllamaJson<{ acuerdos?: unknown; desacuerdos?: unknown; cuestion_abierta?: unknown }>(
-    messages,
-    MODERATION_SCHEMA,
-  );
-
-  const strings = (v: unknown) =>
-    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim()) : [];
-  const moderation: Moderation = {
-    speaker: "moderadora",
-    provider: "ollama",
-    model,
-    agreements: strings(result.acuerdos),
-    disagreements: strings(result.desacuerdos),
-    openQuestion: typeof result.cuestion_abierta === "string" ? result.cuestion_abierta.trim() : "",
-    durationMs: Date.now() - started,
-  };
-  if (!moderation.openQuestion && moderation.agreements.length === 0 && moderation.disagreements.length === 0) {
+  const raw = await callOllamaJson<RawModeration>(moderationMessages(req.question, turns), MODERATION_SCHEMA);
+  const moderation = toModeration(raw, model, Date.now() - started, "servidor");
+  if (!moderation) {
     throw new ProviderError("ollama", "PROVIDER_BAD_RESPONSE", "DeepSeek devolvió una síntesis vacía.");
   }
   log(requestId, "← respuesta ollama", {
@@ -157,7 +116,8 @@ export async function runDebate(
   const order: Debater[] = [];
   for (let r = 0; r < req.rounds; r++) order.push("openai", "mistral");
 
-  if (!hooks.skipPrecheck) await precheckOllama(requestId);
+  const inBrowser = req.moderation === "navegador";
+  if (!hooks.skipPrecheck && !inBrowser) await precheckOllama(requestId);
 
   for (const speaker of order) {
     const profile = PERSONALITIES[req.profiles[speaker]];
@@ -179,6 +139,12 @@ export async function runDebate(
       }
       throw err;
     }
+  }
+
+  // Síntesis en el navegador: el servidor no llama a Ollama; el navegador la pedirá al Ollama de su ordenador.
+  if (inBrowser) {
+    log(requestId, "→ moderación en el navegador", { motivo: "el servidor no llega a Ollama" });
+    return { requestId, question: req.question, participants: participantsOf(req), turns, moderation: null };
   }
 
   let moderation: Moderation;

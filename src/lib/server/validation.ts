@@ -1,5 +1,5 @@
 // Validación de la configuración del debate. Se ejecuta ANTES de contactar con ningún modelo.
-import type { DebateRequest } from "@/lib/debate-types";
+import type { DebateRequest, ModerationMode } from "@/lib/debate-types";
 import { isPersonalityId, PERSONALITY_IDS } from "@/lib/personalities";
 
 export const MAX_QUESTION_LENGTH = 500;
@@ -50,6 +50,16 @@ export function validateDebateRequest(body: unknown): ValidationResult {
     }
   }
 
+  // Quién genera la síntesis (opcional)
+  let moderation: ModerationMode = "servidor";
+  if (input.moderation !== undefined) {
+    if (input.moderation !== "servidor" && input.moderation !== "navegador") {
+      errors.push(`'moderation' debe ser "servidor" o "navegador" (recibido: ${JSON.stringify(input.moderation)}).`);
+    } else {
+      moderation = input.moderation;
+    }
+  }
+
   if (errors.length > 0) return { ok: false, errors };
 
   return {
@@ -58,6 +68,7 @@ export function validateDebateRequest(body: unknown): ValidationResult {
       question,
       profiles: { openai: profiles!.openai, mistral: profiles!.mistral } as DebateRequest["profiles"],
       rounds,
+      moderation,
     },
   };
 }

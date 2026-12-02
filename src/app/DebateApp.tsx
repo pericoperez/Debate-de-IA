@@ -1,9 +1,9 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Debater, DebateStreamEvent, ErrorResponse, Moderation, Turn } from "@/lib/debate-types";
+import type { Debater, DebateStreamEvent, ErrorResponse, Moderation, ModerationMode, Turn } from "@/lib/debate-types";
 import { PERSONALITIES, PERSONALITY_IDS, type PersonalityId } from "@/lib/personalities";
-import { streamReply, type StreamProvider } from "@/lib/streamReply";
+import { checkBrowserOllama, moderateInBrowser, OllamaBrowserError, streamReply, type StreamProvider } from "@/lib/streamReply";
 import RobotAvatar, { type RobotWho } from "./RobotAvatar";
 import { useNarrator } from "./useNarrator";
 import styles from "./page.module.css";
@@ -115,6 +115,9 @@ export default function DebateApp() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [moderation, setModeration] = useState<Moderation | null>(null);
   const [failure, setFailure] = useState<ErrorResponse | null>(null);
+  /** Dónde se genera la síntesis: Ollama del servidor (túnel a este equipo) o del ordenador de quien usa la web. */
+  const [moderationVia, setModerationVia] = useState<ModerationMode | null>(null);
+  const [checking, setChecking] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   // --- Navegación ---
@@ -195,17 +198,26 @@ export default function DebateApp() {
     setPlannedTurns(rounds * 2);
     setDebateQuestion(question.trim());
     setStatus("loading");
+    setModerationVia(null);
 
     const fail = (payload: ErrorResponse) => {
       setFailure(payload);
       setStatus("error");
     };
 
+    // Antes de llamar a OpenAI y Mistral: ¿quién puede generar la síntesis?
+    setChecking(true);
+    const via = await chooseModeration();
+    setChecking(false);
+    if (ctrl.signal.aborted) return;
+    if (typeof via !== "string") return fail(via);
+    setModerationVia(via);
+
     try {
       const res = await fetch("/api/debate", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
-        body: JSON.stringify({ question, profiles, rounds }),
+        body: JSON.stringify({ question, profiles, rounds, moderation: via }),
         signal: ctrl.signal,
       });
       if (!res.ok || !res.body) return fail((await res.json()) as ErrorResponse);
@@ -223,8 +235,32 @@ export default function DebateApp() {
         } else if (event.type === "result") {
           finished = true;
           setTurns(event.result.turns);
-          setModeration(event.result.moderation);
-          setStatus("done");
+          if (event.result.moderation) {
+            setModeration(event.result.moderation);
+            setStatus("done");
+          } else {
+            // Respaldo: la síntesis la genera el Ollama de este ordenador.
+            setStatus("moderating");
+            try {
+              setModeration(await moderateInBrowser(event.result.question, event.result.turns, ctrl.signal));
+              setStatus("done");
+            } catch (err) {
+              if ((err as Error).name === "AbortError") return;
+              const help = err instanceof OllamaBrowserError ? err.help : [];
+              const badJson = /JSON|vacía/.test((err as Error).message);
+              fail({
+                requestId: event.result.requestId,
+                error: {
+                  code: badJson ? "PROVIDER_BAD_RESPONSE" : "PROVIDER_UNAVAILABLE",
+                  failedPart: "ollama",
+                  stage: "moderacion",
+                  message: `DeepSeek (Ollama de este ordenador): ${(err as Error).message}`,
+                  details: help.length ? help : undefined,
+                },
+                partialTurns: event.result.turns,
+              });
+            }
+          }
         } else if (event.type === "error") {
           finished = true;
           fail({ requestId: event.requestId, error: event.error, partialTurns: event.partialTurns });
@@ -457,7 +493,7 @@ export default function DebateApp() {
               ))}
             </div>
             <button type="submit" className={styles.primary} disabled={busy}>
-              {busy ? "Generando debate…" : hasDebate ? "Iniciar otro debate" : "Iniciar debate"}
+              {checking ? "Comprobando la moderadora…" : busy ? "Generando debate…" : hasDebate ? "Iniciar otro debate" : "Iniciar debate"}
             </button>
           </div>
         </form>
@@ -615,6 +651,8 @@ export default function DebateApp() {
               {status === "moderating"
                 ? "Ya puedes recorrer las intervenciones mientras tanto."
                 : "Empezará cuando terminen las intervenciones."}
+              {moderationVia === "navegador" &&
+                " Se genera con el Ollama de este ordenador, porque ahora mismo el servidor no tiene acceso a Ollama."}
             </p>
           </section>
         )}
@@ -626,7 +664,8 @@ export default function DebateApp() {
               <div>
                 <h2 id="synthesis-title">Síntesis de la moderadora</h2>
                 <p className={styles.metaLight}>
-                  DeepSeek · {moderation.model} vía Ollama · {(moderation.durationMs / 1000).toFixed(1)} s
+                  DeepSeek · {moderation.model} · Ollama {moderation.via === "navegador" ? "de este ordenador" : "del servidor"} ·{" "}
+                  {(moderation.durationMs / 1000).toFixed(1)} s
                   {voiceAvailable && narrator.voiceNames.deepseek && ` · voz ${narrator.voiceNames.deepseek}`}
                 </p>
               </div>
@@ -677,6 +716,40 @@ export default function DebateApp() {
       </main>
     </>
   );
+}
+
+/**
+ * Decide quién generará la síntesis ANTES de gastar llamadas de pago:
+ * 1. El servidor, si llega a Ollama (este equipo encendido con el túnel): lo que pide el enunciado.
+ * 2. Si no, el navegador, si en este ordenador hay un Ollama con el modelo y permiso para esta web.
+ * 3. Si ninguno: error claro, sin llamar a OpenAI ni a Mistral.
+ */
+async function chooseModeration(): Promise<ModerationMode | ErrorResponse> {
+  try {
+    const res = await fetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(20_000) });
+    const health = (await res.json()) as { ollama?: { reachable?: boolean; modelInstalled?: boolean } };
+    if (health.ollama?.reachable && health.ollama.modelInstalled) return "servidor";
+  } catch {
+    // Sin respuesta del servidor: se prueba con el navegador.
+  }
+  try {
+    await checkBrowserOllama();
+    return "navegador";
+  } catch (err) {
+    const e = err instanceof OllamaBrowserError ? err : null;
+    return {
+      requestId: "-",
+      error: {
+        code: "PROVIDER_UNAVAILABLE",
+        failedPart: "ollama",
+        stage: "comprobacion",
+        message:
+          "La moderadora (DeepSeek en Ollama) no está disponible: el servidor no llega a su Ollama y este navegador " +
+          "tampoco puede usar uno en este ordenador. No se ha llamado a OpenAI ni a Mistral.",
+        details: e ? [e.message, ...e.help] : undefined,
+      },
+    };
+  }
 }
 
 async function* ndjsonLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {

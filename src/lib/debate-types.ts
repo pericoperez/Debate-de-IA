@@ -9,7 +9,15 @@ export interface DebateRequest {
   profiles: Record<Debater, PersonalityId>;
   /** Rondas de intercambio (cada ronda = una intervención de cada modelo). 1–3, por defecto 2. */
   rounds?: number;
+  /**
+   * Quién pide la síntesis a DeepSeek (Ollama). "servidor" (por defecto): el servidor, con el Ollama de este equipo.
+   * "navegador": el servidor solo hace el debate y la síntesis la genera el navegador con el Ollama de su ordenador
+   * (respaldo para cuando el servidor no llega a Ollama, por ejemplo con este equipo apagado).
+   */
+  moderation?: ModerationMode;
 }
+
+export type ModerationMode = "servidor" | "navegador";
 
 export interface Turn {
   turn: number;
@@ -25,6 +33,8 @@ export interface Moderation {
   speaker: "moderadora";
   provider: "ollama";
   model: string;
+  /** Dónde se ejecutó Ollama: en el servidor (este equipo) o en el navegador (ordenador de quien usa la web). */
+  via?: ModerationMode;
   agreements: string[];
   disagreements: string[];
   openQuestion: string;
@@ -36,7 +46,8 @@ export interface DebateResponse {
   question: string;
   participants: Record<Debater, { model: string; profile: PersonalityId; profileName: string }>;
   turns: Turn[];
-  moderation: Moderation;
+  /** null con `moderation: "navegador"`: la síntesis la genera el navegador. */
+  moderation: Moderation | null;
 }
 
 /**
