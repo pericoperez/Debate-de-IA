@@ -69,7 +69,13 @@ node -e "require('child_process').execSync('npx --yes vercel@latest env add OLLA
 if ($LASTEXITCODE -ne 0) { throw "No se pudo guardar OLLAMA_URL en Vercel." }
 npx --yes vercel@latest deploy --prod --yes | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "El despliegue en Vercel ha fallado. Revisa: npx vercel inspect <url> --logs" }
-$health = Invoke-RestMethod "https://debate-de-ia.vercel.app/api/health" -TimeoutSec 30
+# Tras desplegar, Vercel tarda unos segundos en servir la versión nueva: se reintenta hasta 1 minuto.
+$health = $null
+for ($i = 0; $i -lt 12; $i++) {
+  try { $health = Invoke-RestMethod "https://debate-de-ia.vercel.app/api/health" -TimeoutSec 30 } catch { $health = $null }
+  if ($health.ollama.reachable -and $health.ollama.modelInstalled) { break }
+  Start-Sleep 5
+}
 if ($health.ollama.reachable -and $health.ollama.modelInstalled) {
   Write-Host "`nLISTO: https://debate-de-ia.vercel.app ya llega a DeepSeek a través del túnel." -ForegroundColor Green
 } else {

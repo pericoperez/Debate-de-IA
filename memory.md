@@ -12,7 +12,7 @@ Este archivo no contiene ninguna clave, ningún token ni la URL del túnel: esos
 | **Actividad** | 0613 · Desarrollo web en entorno servidor: mesa de debate con OpenAI, Mistral y DeepSeek (Ollama) |
 | **Entrega (link de Vercel)** | https://debate-de-ia.vercel.app |
 | **Repositorio** | https://github.com/pericoperez/Debate-de-IA (rama `main`) |
-| **Carpeta local** | `C:\Users\Alumno\Desktop\mesa-debate-ia` |
+| **Carpeta local** | `D:\Jaume\mesa-debate-ia`. Antes estuvo en el Escritorio, pero se copió aquí y ahora se trabaja solo desde esta ruta |
 | **Proyecto en Vercel** | `debate-de-ia`, cuenta `pericoperez`. La carpeta ya está vinculada (`.vercel/`, no se sube a Git) |
 | **Documentación** | `README.md` (arquitectura, API, Vercel) y `pruebas/README.md` (pruebas y resultados) |
 
@@ -83,7 +83,7 @@ Vercel /api/debate ──HTTPS + Bearer token──► túnel Cloudflare ──�
 ### Cómo volver a ponerlo en marcha (después de reiniciar el PC)
 
 ```powershell
-cd C:\Users\Alumno\Desktop\mesa-debate-ia
+cd D:\Jaume\mesa-debate-ia
 powershell -ExecutionPolicy Bypass -File tunel\iniciar.ps1
 ```
 
@@ -169,4 +169,5 @@ También se probó en **producción (Vercel)**: el debate da 200 en unos 36–39
 | `615adfb` | Despliegue en Vercel con túnel y token, y avatares BoopFace |
 | `96ce9ee` | Robots con aspecto y expresiones según la personalidad |
 | `f061a88` | Arreglo del despliegue: `/api/health` dinámico y valores de entorno saneados |
-| *(este commit)* | `memory.md` con este resumen |
+| `ac7c049` | `memory.md` con este resumen |
+| *(este commit)* | Proyecto movido a `D:\Jaume\mesa-debate-ia`; `iniciar.ps1` reintenta la comprobación final |
