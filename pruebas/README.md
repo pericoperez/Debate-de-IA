@@ -87,4 +87,4 @@ pragmática, responde «Totalmente de acuerdo contigo, tu plan…». Y la modera
 ### Observación
 
 DeepSeek se ejecuta en la GPU de este equipo (`ollama ps` → `100% GPU`). Aun así, la moderación tarda entre 40 y 110 s: la primera vez incluye cargar el modelo
-en memoria). Por eso `OLLAMA_TIMEOUT_MS` vale 180 s por defecto.
+en memoria. Por eso `OLLAMA_TIMEOUT_MS` vale 180 s por defecto.
