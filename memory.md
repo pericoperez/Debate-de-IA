@@ -347,7 +347,7 @@ Los resultados de 0613 en `pruebas/resultados/` se obtuvieron con el catálogo a
   - desplegar en Vercel con `tunel\iniciar.ps1` o con `npx vercel deploy --prod --yes`.
 
   Las variables de Vercel ya están configuradas (`OPENAI_API_KEY`, `MISTRAL_API_KEY`, `OLLAMA_URL`, `OLLAMA_PROXY_TOKEN`). Hay que comprobar que `OLLAMA_URL` es la del túnel actual.
-- [ ] **Actividad de avatares: revisión del usuario.** Después, con su orden: commit, push, comprobar el despliegue de Vercel (`npx vercel ls`) y probar en el link un debate real y `/#prueba-28`.
+- [x] **Actividad de avatares** revisada por el usuario, subida (`8b0cbb1`), desplegada sola en Vercel y probada en el link (debate real y `/#prueba-28`).
 - [ ] Opcional: un túnel con nombre fijo (requiere una cuenta de Cloudflare y un dominio), para no tener que actualizar `OLLAMA_URL` en cada reinicio.
 
 ## 10. Historial de commits
@@ -369,7 +369,8 @@ Los resultados de 0613 en `pruebas/resultados/` se obtuvieron con el catálogo a
 | `37ab57b` | Respaldo: si este equipo está apagado, la síntesis la genera el navegador con el Ollama de quien revisa; sección «Cómo revisarlo» en el README |
 | `5c60d93` | `memory.md`: prueba del respaldo en Vercel, permiso de red local de Chrome, despliegue manual y límite de gasto |
 | `aebd4fb` | `memory.md`: instrucciones completas para volver a ponerlo en marcha tras reiniciar el PC |
-| *(este commit)* | Actividad de avatares: expresiones decididas por el modelo (validadas), avatares BoopFace por modelo con «Habla ahora» y `play(expresion)`, prueba de los 28 estados, fondo animado, indicativo de Tab y Ctrl + Enter junto al botón. Revisado por el usuario y subido con su orden |
+| `8b0cbb1` | Actividad de avatares: expresiones decididas por el modelo (validadas), avatares BoopFace por modelo con «Habla ahora» y `play(expresion)`, prueba de los 28 estados, fondo animado, indicativo de Tab y Ctrl + Enter junto al botón. Revisado por el usuario y subido con su orden |
+| *(este commit)* | `memory.md`: push de los avatares y pruebas en Vercel |
 
 ## 11. Registro de cambios
 
@@ -414,3 +415,4 @@ Cada cambio se apunta aquí (ver la regla al principio) con la fecha, qué se ca
 | 2026-12-02 | Pruebas: `expresiones.test.mts` (9/9), `avatares-28.mjs` (23/23), `voz-simulada.mjs` con el debate real nuevo (9/9); 2 debates reales de 1 ronda (uno dio 504 en la moderación); documentación en README, `pruebas/README.md` y aquí | `pruebas/`, `README.md`, `memory.md` | Comprobar la actividad |
 | 2026-12-02 | El atajo «Ctrl + Enter» queda siempre a la izquierda del botón «Iniciar debate», en la misma línea (antes, en pantallas estrechas, saltaba debajo) | `page.module.css` | Petición del usuario |
 | 2026-12-02 | Revisión del prompt del profesor (`prompt-ollama-vercel.md`): los 4 puntos están hechos (explicación, `streamReply` en `src/lib`, `OLLAMA_ORIGINS` con comprobación por curl —verificada: 204 con el origen de Vercel, 403 con otro— y limitaciones). Corregido en el README el nombre del panel «Modo navegador» | `README.md` | Pregunta del usuario |
+| 2026-12-02 | Push de `8b0cbb1` (avatares). Vercel lo desplegó solo en 13 s. En producción: la página nueva, `/vendor/boopface` (200, también las *skins*) y `/api/health` con `reachable: true`. `avatares-28.mjs` contra el link: **23 de 23**. Debate real de 1 ronda desde la interfaz de Vercel: primer turno a los 4 s, final a los 42 s (síntesis con el Ollama del servidor en 37 s); expresiones: OpenAI `think`, Mistral `inspect`, DeepSeek `waiting-spin`, cada una en su avatar | — | Orden del usuario |
