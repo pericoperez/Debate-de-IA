@@ -7,7 +7,7 @@ una pregunta con la personalidad que elige el usuario. Al terminar, el servidor 
 Next.js 16 (App Router) + TypeScript, sin dependencias de SDK: las tres integraciones son `fetch` desde el servidor.
 Los avatares de cada IA son el Web Component [BoopFace](https://github.com/CX-ArtLab/BoopFace).
 
-**Versión desplegada: https://debate-de-ia.vercel.app**
+**Versión desplegada: https://debate-de-ia.vercel.app** · Resumen del trabajo y cómo retomarlo: [`memory.md`](memory.md)
 
 ## Puesta en marcha
 
