@@ -9,6 +9,9 @@ Resumen de lo hecho el **2 de diciembre de 2026**, para retomar el trabajo más 
 > 3. Si se hace commit, anotarlo en la sección **10. Historial de commits**.
 >
 > No se sube nada a GitHub ni se despliega en Vercel sin la orden expresa del usuario después de revisarlo.
+
+> **¿Has reiniciado o apagado el PC?** Para que el link de Vercel vuelva a usar el Ollama de este equipo, sigue la sección
+> **5. Despliegue en Vercel → «Cómo volver a ponerlo en marcha»** (en resumen: `git status` limpio y `tunel\iniciar.ps1`).
 Este archivo no contiene ninguna clave, ningún token ni la URL del túnel: esos datos solo están en `.env.local` (no se sube) y en Vercel.
 
 ---
@@ -129,20 +132,57 @@ Vercel /api/debate ──HTTPS + Bearer token──► túnel Cloudflare ──�
 - **Cada push a `main` en GitHub despliega en producción automáticamente**: el proyecto de Vercel está conectado al repositorio. Por eso, hacer push equivale a publicar en el link de entrega. **Pero no siempre se dispara**: el push de `37ab57b` no generó ningún despliegue. Después de cada push hay que comprobar `npx vercel ls` y, si no aparece uno nuevo, desplegar a mano con `npx vercel deploy --prod --yes` desde la carpeta, con el árbol limpio.
 - **Requisito: este PC debe estar encendido**, con Ollama, el proxy y `cloudflared` abiertos, también mientras el profesor lo corrige.
 
-### Cómo volver a ponerlo en marcha (después de reiniciar el PC)
+### Cómo volver a ponerlo en marcha (después de reiniciar o apagar el PC)
+
+**Por qué hay que hacerlo:** al apagar el PC se cierran Ollama, el proxy y el túnel. Además, la dirección del túnel gratuito
+**cambia cada vez**, así que hay que guardar la nueva en Vercel (`OLLAMA_URL`) y volver a desplegar. El script lo hace todo.
+Mientras no se ejecute, la web sigue funcionando, pero solo con el respaldo (el Ollama del ordenador de quien la usa).
+
+**Antes de empezar**, con internet:
 
 ```powershell
 cd D:\Jaume\mesa-debate-ia
+git status            # debe decir "nothing to commit, working tree clean"
+git pull              # para tener lo mismo que GitHub
+```
+
+Es importante porque **el script publica en Vercel la carpeta tal como está**. Si hubiera cambios sin revisar, se publicarían.
+Si `git status` muestra cambios, primero hay que decidir qué hacer con ellos (subirlos con permiso del usuario o descartarlos).
+
+**Paso único** (en PowerShell, desde la carpeta del proyecto):
+
+```powershell
 powershell -ExecutionPolicy Bypass -File tunel\iniciar.ps1
 ```
 
-El script hace lo siguiente:
-1. Arranca Ollama si no está en marcha.
-2. Arranca el proxy y abre el túnel en ventanas minimizadas, que **no hay que cerrar**.
-3. Guarda la nueva URL en Vercel (`OLLAMA_URL`).
-4. Vuelve a desplegar y comprueba `/api/health`.
+El script, en 1–2 minutos:
+1. Arranca Ollama si no está en marcha (`ollama serve`; si la app de la bandeja ya lo abrió, lo aprovecha).
+2. Arranca el proxy con token (puerto 11500) y abre el túnel de Cloudflare en ventanas minimizadas. **No hay que cerrarlas.**
+3. Lee la nueva dirección del túnel en `logs\cloudflared.log` y la guarda en Vercel como `OLLAMA_URL`.
+4. Vuelve a desplegar en producción y comprueba `/api/health` durante 1 minuto como máximo.
 
-Con `-SinDesplegar` solo levanta el túnel. Para comprobarlo después: https://debate-de-ia.vercel.app/api/health debe mostrar `"reachable": true`.
+**Ha funcionado si** termina con `LISTO: https://debate-de-ia.vercel.app ya llega a DeepSeek a través del túnel.`
+Para comprobarlo más tarde, abre https://debate-de-ia.vercel.app/api/health: debe mostrar `"reachable": true` y `"modelInstalled": true`.
+
+**Si falla**, según el mensaje:
+
+| Mensaje del script | Qué hacer |
+|---|---|
+| `Ollama no arranca.` | Abre Ollama desde el menú Inicio o ejecuta `ollama serve`, y vuelve a lanzar el script |
+| `Falta OLLAMA_PROXY_TOKEN en .env.local` | `.env.local` no está o le falta esa línea. El token está guardado también en Vercel, pero como secreto no se puede leer: crea uno nuevo, ponlo en `.env.local` y en Vercel (`npx vercel env add OLLAMA_PROXY_TOKEN production --sensitive --force`) |
+| `El proxy no arranca.` | Puede que el puerto 11500 esté ocupado: cierra las ventanas minimizadas de `node` y repite |
+| `No se obtuvo la URL del túnel` o `El túnel no responde todavía` | Suele ser la conexión a internet: espera un poco y repite. El detalle está en `logs\cloudflared.log` |
+| `No se pudo guardar OLLAMA_URL en Vercel.` | La sesión de Vercel ha caducado: ejecuta `npx vercel login` (se confirma en el navegador) y repite |
+| `El despliegue en Vercel ha fallado.` | Mira el error con `npx vercel inspect <url-del-despliegue> --logs` |
+| `Vercel desplegado, pero /api/health no ve Ollama todavía` | Espera un minuto y abre `/api/health`. Si sigue en `false`, repite el script |
+
+**Opciones:**
+- `-SinDesplegar`: levanta Ollama, el proxy y el túnel, pero no toca Vercel. Sirve para pruebas en local; Vercel seguiría con la dirección antigua.
+- **No hace falta** `OLLAMA_ORIGINS` en este PC: Vercel llega a Ollama por el túnel, no por el navegador.
+
+**Para que no se corte mientras el profesor corrige:**
+- El PC no debe apagarse ni **suspenderse**: con la suspensión se cae el túnel. En *Configuración → Sistema → Energía*, pon «Suspender» en «Nunca» mientras esté enchufado.
+- Si alguien cierra las ventanas minimizadas (proxy o túnel), basta con volver a ejecutar el script.
 
 ### Otros comandos útiles
 
@@ -257,7 +297,8 @@ Los resultados de 0613 en `pruebas/resultados/` se obtuvieron con el catálogo a
 | `5f4efc8` | Ampliación: 8 personalidades, debate recorrible (streaming, navegación, filtro, Reproducir/Pausar), diseño neumórfico, sugerencia con Tab y lectura en voz alta con una voz por bot. Revisado por el usuario y subido a GitHub con su permiso. El push desplegó en Vercel automáticamente |
 | `3937b0a` | `memory.md`: registra el push y que Vercel despliega solo desde GitHub |
 | `37ab57b` | Respaldo: si este equipo está apagado, la síntesis la genera el navegador con el Ollama de quien revisa; sección «Cómo revisarlo» en el README |
-| *(este commit)* | `memory.md`: prueba del respaldo en Vercel, permiso de red local de Chrome, despliegue manual y límite de gasto |
+| `5c60d93` | `memory.md`: prueba del respaldo en Vercel, permiso de red local de Chrome, despliegue manual y límite de gasto |
+| *(este commit)* | `memory.md`: instrucciones completas para volver a ponerlo en marcha tras reiniciar el PC |
 
 ## 11. Registro de cambios
 
@@ -289,3 +330,4 @@ Cada cambio se apunta aquí (ver la regla al principio) con la fecha, qué se ca
 | 2026-12-02 | Push de `37ab57b`. Vercel no lo desplegó solo, así que se desplegó a mano (`vercel deploy --prod`); producción comprobada (`moderation` inválido → 400) | — | Orden del usuario |
 | 2026-12-02 | Prueba del respaldo en Vercel: con el proxy parado, debate de 1 ronda y síntesis en el navegador con el Ollama de este equipo (33 s). Después, proxy arrancado de nuevo y Vercel con `reachable: true` | — | Orden del usuario: comprobar que funciona sin este equipo |
 | 2026-12-02 | **Estado de este PC tras la prueba:** Ollama queda en marcha como `ollama serve` (ventana minimizada) con `OLLAMA_ORIGINS=https://debate-de-ia.vercel.app`, solo para ese proceso; no se cambió la configuración del sistema. Se cerró la app de la bandeja de Ollama; se puede volver a abrir sin problema | — | Necesario para la prueba |
+| 2026-12-02 | Instrucciones completas para volver a ponerlo en marcha tras reiniciar el PC: comprobaciones previas (`git status` limpio, porque el script publica la carpeta), qué hace el script, cómo saber que ha funcionado, tabla de errores y evitar la suspensión. Aviso al principio del archivo | `memory.md` | Petición del usuario |
