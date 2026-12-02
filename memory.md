@@ -119,8 +119,14 @@ Vercel /api/debate ──HTTPS + Bearer token──► túnel Cloudflare ──�
   - si no, comprueba `http://localhost:11434` en el ordenador de quien usa la web (`checkBrowserOllama`) y, si está disponible, envía `moderation: "navegador"`. El servidor solo hace el debate y el navegador pide la síntesis a ese Ollama (`moderateInBrowser`), con las mismas instrucciones (`src/lib/moderation.ts`);
   - si no hay ninguno, muestra un error con los pasos para instalarlo **sin llamar a OpenAI ni a Mistral**.
 
-  Quien revise necesita Ollama con `deepseek-r1:8b`, `OLLAMA_ORIGINS=https://debate-de-ia.vercel.app` y Chrome o Edge (instrucciones en el README, «Cómo revisarlo»). **No se ha probado todavía desde Vercel** con el Ollama de otro ordenador: en local, el origen `localhost:3000` ya está permitido por defecto.
-- **Cada push a `main` en GitHub despliega en producción automáticamente**: el proyecto de Vercel está conectado al repositorio. Por eso, hacer push equivale a publicar en el link de entrega.
+  Quien revise necesita Ollama con `deepseek-r1:8b`, `OLLAMA_ORIGINS=https://debate-de-ia.vercel.app` y Chrome o Edge (instrucciones en el README, «Cómo revisarlo»). **Probado en Vercel el 2 de diciembre de 2026**, haciendo de profesor desde este equipo:
+  - Se paró el proxy para que Vercel no llegara a Ollama (`/api/health` → `reachable: false`, 502).
+  - Se arrancó Ollama con `OLLAMA_ORIGINS=https://debate-de-ia.vercel.app`, solo para ese proceso.
+  - Se abrió el link en Chrome 158: debate de 1 ronda y síntesis generada en el navegador en 33 s, con la cabecera «Ollama de este ordenador».
+  - **Chrome pide permiso** para que una web pública acceda a `localhost` (red local o *loopback*, desde Chrome 142). Si se deniega, sale el error de la moderadora en 1 s, sin gastar nada.
+  - En las pruebas automáticas hay que conceder `localNetworkAccess`, `loopbackNetwork` y `localNetwork` en **una sola** llamada a `Browser.grantPermissions`, porque cada llamada sustituye a la anterior.
+  - Después se volvió a arrancar el proxy (`reachable: true`).
+- **Cada push a `main` en GitHub despliega en producción automáticamente**: el proyecto de Vercel está conectado al repositorio. Por eso, hacer push equivale a publicar en el link de entrega. **Pero no siempre se dispara**: el push de `37ab57b` no generó ningún despliegue. Después de cada push hay que comprobar `npx vercel ls` y, si no aparece uno nuevo, desplegar a mano con `npx vercel deploy --prod --yes` desde la carpeta, con el árbol limpio.
 - **Requisito: este PC debe estar encendido**, con Ollama, el proxy y `cloudflared` abiertos, también mientras el profesor lo corrige.
 
 ### Cómo volver a ponerlo en marcha (después de reiniciar el PC)
@@ -225,7 +231,8 @@ Los resultados de 0613 en `pruebas/resultados/` se obtuvieron con el catálogo a
 
 - [ ] **Regenerar las claves de OpenAI y Mistral**, porque se pegaron en el chat. Después, actualizarlas en `.env.local` y en Vercel con `npx vercel env add NOMBRE production --sensitive --force` y volver a desplegar.
 - [ ] Activar la verificación en dos pasos en Vercel: https://vercel.com/account/settings/authentication
-- [ ] Mantener el PC encendido, con el túnel abierto, hasta que se corrija la entrega. Si se reinicia, ejecutar `tunel\iniciar.ps1`.
+- [ ] Antes de entregar, **poner un límite de gasto** en OpenAI y Mistral: cualquiera con el link puede lanzar debates con estas claves.
+- [ ] Mantener el PC encendido, con el túnel abierto, hasta que se corrija la entrega (lo ideal; si está apagado, funciona el respaldo con el Ollama del profesor). Si se reinicia, ejecutar `tunel\iniciar.ps1`.
 - [x] Ampliación revisada por el usuario y subida a GitHub.
 - [x] Ampliación desplegada en Vercel (automáticamente, con el push). Si hiciera falta volver a desplegar a mano:
   - desplegar en Vercel con `tunel\iniciar.ps1` o con `npx vercel deploy --prod --yes`.
@@ -249,7 +256,8 @@ Los resultados de 0613 en `pruebas/resultados/` se obtuvieron con el catálogo a
 | `fe929f4` | Proyecto movido a `D:\Jaume\mesa-debate-ia`; `iniciar.ps1` reintenta la comprobación final |
 | `5f4efc8` | Ampliación: 8 personalidades, debate recorrible (streaming, navegación, filtro, Reproducir/Pausar), diseño neumórfico, sugerencia con Tab y lectura en voz alta con una voz por bot. Revisado por el usuario y subido a GitHub con su permiso. El push desplegó en Vercel automáticamente |
 | `3937b0a` | `memory.md`: registra el push y que Vercel despliega solo desde GitHub |
-| *(este commit)* | Respaldo: si este equipo está apagado, la síntesis la genera el navegador con el Ollama de quien revisa; sección «Cómo revisarlo» en el README |
+| `37ab57b` | Respaldo: si este equipo está apagado, la síntesis la genera el navegador con el Ollama de quien revisa; sección «Cómo revisarlo» en el README |
+| *(este commit)* | `memory.md`: prueba del respaldo en Vercel, permiso de red local de Chrome, despliegue manual y límite de gasto |
 
 ## 11. Registro de cambios
 
@@ -278,3 +286,6 @@ Cada cambio se apunta aquí (ver la regla al principio) con la fecha, qué se ca
 | 2026-12-02 | Respaldo: si el servidor no llega a Ollama, la síntesis la genera el navegador con el Ollama de quien usa la web. El debate acepta `moderation: "servidor" \| "navegador"` (validado). Las instrucciones de la moderadora están en un módulo compartido. La síntesis indica dónde se generó y, si no hay ningún Ollama, se muestra un error sin gasto | `src/lib/moderation.ts` (nuevo), `debate-types.ts`, `validation.ts`, `debate.ts`, `route.ts`, `streamReply.ts`, `DebateApp.tsx` | Petición del usuario: que funcione sin este equipo |
 | 2026-12-02 | README: sección «Cómo revisarlo» con los pasos para el Ollama de quien revisa. Pruebas del respaldo documentadas | `README.md`, `pruebas/README.md` | Que el profesor sepa qué hacer |
 | 2026-12-02 | Limpieza de dos avisos del lint (`LABEL` sin usar en `debate.ts`; función sin usar en `voz-simulada.mjs`) | `debate.ts`, `pruebas/voz-simulada.mjs` | Lint limpio |
+| 2026-12-02 | Push de `37ab57b`. Vercel no lo desplegó solo, así que se desplegó a mano (`vercel deploy --prod`); producción comprobada (`moderation` inválido → 400) | — | Orden del usuario |
+| 2026-12-02 | Prueba del respaldo en Vercel: con el proxy parado, debate de 1 ronda y síntesis en el navegador con el Ollama de este equipo (33 s). Después, proxy arrancado de nuevo y Vercel con `reachable: true` | — | Orden del usuario: comprobar que funciona sin este equipo |
+| 2026-12-02 | **Estado de este PC tras la prueba:** Ollama queda en marcha como `ollama serve` (ventana minimizada) con `OLLAMA_ORIGINS=https://debate-de-ia.vercel.app`, solo para ese proceso; no se cambió la configuración del sistema. Se cerró la app de la bandeja de Ollama; se puede volver a abrir sin problema | — | Necesario para la prueba |
