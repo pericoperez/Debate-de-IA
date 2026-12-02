@@ -1,6 +1,14 @@
 # Memoria del proyecto: Mesa de debate IA (0613)
 
 Resumen de lo hecho el **2 de diciembre de 2026**, para retomar el trabajo más adelante.
+
+> ## Regla obligatoria: todo cambio se apunta aquí
+> **Cada cambio que se haga en el proyecto (código, diseño, pruebas, despliegue, variables de entorno, decisiones del usuario) se tiene que apuntar en este `memory.md`** en el mismo momento en que se hace:
+> 1. Añadir una línea en la sección **11. Registro de cambios** (fecha, qué se cambió, archivos y por qué).
+> 2. Actualizar la sección afectada (funcionalidad, diseño, pruebas, pendientes…) para que el resumen siga siendo correcto.
+> 3. Si se hace commit, anotarlo en la sección **10. Historial de commits**.
+>
+> No se sube nada a GitHub ni se despliega en Vercel sin la orden expresa del usuario después de revisarlo.
 Este archivo no contiene ninguna clave, ningún token ni la URL del túnel: esos datos solo están en `.env.local` (no se sube) y en Vercel.
 
 ---
@@ -33,7 +41,10 @@ El proyecto de 0612 no estaba en este ordenador, así que se creó desde cero.
   - `stage`: `comprobacion`, `debate` o `moderacion`.
 - **Registro** en consola y en `logs/servidor.log`, sin credenciales. Muestra `→ llamada openai/mistral/ollama` con el modelo, el turno, el estado y los milisegundos.
 - `GET /api/health`: indica si las claves están configuradas (solo sí o no), si llega a Ollama y si el modelo está instalado. No muestra la URL del túnel.
-- **Personalidades** (`src/lib/personalities.ts`): `optimista`, `esceptica`, `pragmatica`, `etica`, `provocadora`.
+- **Personalidades** (`src/lib/personalities.ts`): desde la ampliación son las 8 del enunciado: `analitica`, `esceptica`, `pragmatica`,
+  `creativa`, `empatica`, `estratega`, `pedagogica`, `conciliadora` (en 0613 eran `optimista`, `esceptica`, `pragmatica`, `etica`, `provocadora`).
+- **Modo streaming** (ampliación): con `Accept: application/x-ndjson`, `/api/debate` envía un JSON por línea (`start`, `turn`…, `moderating`,
+  `result` o `error`), así la interfaz muestra cada turno al llegar. Sin esa cabecera responde el JSON único de siempre (curl, pruebas).
 - **Extra del `prompt-ollama-vercel.md`** («modo navegador»): `src/lib/streamReply.ts` y `/api/openai`. Es un panel desplegable que genera la síntesis desde el navegador. Es opcional y no es lo que se evalúa.
 
 ### Archivos clave
@@ -49,6 +60,31 @@ El proyecto de 0612 no estaba en este ordenador, así que se creó desde cero.
 | `src/app/RobotAvatar.tsx`, `src/app/robotLooks.ts` | Robots BoopFace y su aspecto según la personalidad |
 | `tunel/ollama-proxy.mjs`, `tunel/iniciar.ps1` | Proxy con token y script para levantar el túnel |
 | `pruebas/` | Peticiones de prueba, `ejecutar.ps1` y resultados |
+
+## 2b. Ampliación (8 personalidades, debate recorrible y diseño neumórfico), 2 de diciembre de 2026
+
+Enunciado:
+1. Elegir cómo argumenta cada participante: selectores independientes, al menos 6 de las 8 personalidades y una descripción breve. Se envía el id y la API aplica sus instrucciones.
+2. Hacer el debate recorrible: validación, espera, reintento, Anterior/Siguiente, «Turno 2 de 5», filtro, síntesis destacada, reinicio y, de forma opcional, Reproducir/Pausar.
+3. Diseño neumórfico accesible: foco visible, botones activos distintos de los desactivados, pantalla estrecha y poder completar un debate solo con el teclado.
+
+Entrega: el link de Vercel, con las Environment Variables configuradas.
+
+Qué se hizo (todo en `D:\Jaume\mesa-debate-ia`):
+
+| Parte | Cambio | Archivos |
+|---|---|---|
+| Personalidades | Las 8 del enunciado. `summary` es el texto del enunciado y se muestra bajo el selector; `instructions` va al `system` | `src/lib/personalities.ts` |
+| Robots | Aspecto y expresiones para las 8 (ver sección 7) | `src/app/robotLooks.ts` |
+| Servidor | `runDebate` acepta *hooks* (`onTurn`, `onModerating`). Se exportan `precheckOllama` y `participantsOf`. Un error inesperado da 500 `INTERNAL_ERROR` con `failedPart: "servidor"` | `src/lib/server/debate.ts`, `src/lib/debate-types.ts` |
+| Endpoint | Modo NDJSON con `Accept: application/x-ndjson`. La validación y la comprobación de Ollama siguen respondiendo JSON con su código HTTP | `src/app/api/debate/route.ts` |
+| Interfaz | Reescrita. Validación sin petición, botón desactivado mientras genera, reintento que conserva la pregunta y las personalidades, y turnos en streaming. Navegación: Anterior/Siguiente (con `aria-disabled` para no perder el foco), contador, filtro Todos/OpenAI/Mistral, línea de turnos y teclas ← →. Reproducir/Pausar avanza al ritmo de lectura (4–12 s por turno) y se detiene en el último turno, al empezar otro debate o al cambiar el filtro. Un debate nuevo reinicia el turno y el filtro. La *cursiva* y la **negrita** de los modelos se muestran como énfasis | `src/app/DebateApp.tsx` |
+| Diseño | Neumórfico: fondo `#e3e9ef` y sombras `--raised`/`--inset`. La configuración va en relieve, las intervenciones en un panel hundido y la síntesis en verde azulado. Estados: activo en relieve; seleccionado hundido y en azul; desactivado plano, gris y con cursor `not-allowed`. Foco: anillo azul `#1f6fb2`. El textarea crece con el texto (`field-sizing`), una sola columna por debajo de 600 px y respeta `prefers-reduced-motion` | `src/app/globals.css`, `src/app/page.module.css` |
+| Lectura en voz alta | Al pulsar Reproducir, cada turno se lee con la **síntesis de voz del navegador** (Web Speech API, sin claves ni servicios externos). Primero dice quién habla («OpenAI, Analítica.») y después la intervención; lo ya leído queda **subrayado** en amarillo y la palabra que suena, **resaltada**. Pasa de turno al terminar de leer y Pausar retoma desde la misma palabra. **Cada bot tiene su voz**: OpenAI → Pablo, Mistral → Helena y DeepSeek → Laura (voces de Windows), cada una con un tono propio; si faltan voces, se repiten con tonos muy distintos. El nombre de la voz se ve en la tarjeta de cada bot, en cada intervención y en la síntesis. El botón «Escuchar la síntesis» lee la síntesis con la voz de DeepSeek y el mismo resaltado. El botón «Leer en voz alta» permite quitar la voz (entonces avanza por tiempo, como antes). Si la voz no arranca en 5 s, sigue sin voz y lo avisa | `src/app/useNarrator.ts`, `DebateApp.tsx`, `page.module.css` |
+| Pruebas | Los JSON de las pruebas 1–3 usan los nuevos ids. Prueba 4: la misma pregunta cambiando Mistral de `esceptica` a `empatica`. Script de la interfaz solo con teclado y capturas | `pruebas/*` |
+| Documentación | README (perfiles, NDJSON, interfaz), `pruebas/README.md` y este archivo | |
+
+Resultados: ver la sección 6. Estado: **revisado por el usuario y subido a GitHub (2 de diciembre de 2026). Aún no desplegado en Vercel.**
 
 ## 3. Entorno instalado en este PC
 
@@ -117,10 +153,21 @@ Los resultados están en `pruebas/resultados/` y el registro en `pruebas/resulta
 | 4. Ollama no disponible | Con Ollama detenido: 503 `failedPart: "ollama"`. Al reiniciarlo: 200 con el debate completo |
 
 También se probó en **producción (Vercel)**: el debate da 200 en unos 36–39 s, la pregunta vacía da 400 y `/api/health` responde correctamente.
+Los resultados de 0613 en `pruebas/resultados/` se obtuvieron con el catálogo antiguo de personalidades. Las pruebas 3a y 3b se repitieron con los nuevos ids y siguen dando 400.
+
+### Pruebas de la ampliación (en local, 2 de diciembre de 2026)
+
+| Prueba | Resultado |
+|---|---|
+| La misma pregunta, «¿Debería prohibirse el uso de IA en las pruebas prácticas de programación?», con OpenAI `analitica` y Mistral `esceptica` o `empatica` | 200 en las dos (`c8e9b28e`, `2b1f36fc`). La escéptica encadena preguntas pidiendo datos y aporta un contraejemplo. La empática describe cómo lo vivirían estudiantes, docentes, empresas y familias. Resultados en `pruebas/resultados-ampliacion/` |
+| Primer intento de la escéptica | 504 `PROVIDER_TIMEOUT`: Ollama tardó más de 180 s en la moderación. Los 4 turnos llegaron en `partialTurns`, así que el error controlado funciona. Al repetirlo: 200 en 50 s |
+| Lectura en voz alta (`pruebas/voz-simulada.mjs`: **sin sonido y sin llamar a los modelos**; simula `/api/debate` con un debate guardado y sustituye la voz del navegador por una simulada) | 8 de 8 comprobaciones correctas: voces distintas (Pablo, Helena, Laura), lee los 4 turnos seguidos y se para en el último, resalta palabras, cada bot usa siempre la misma voz, y la síntesis se lee con la voz de DeepSeek. Antes se probó con la voz real: resaltado de 10 palabras distintas, Pausar y reanudar desde la misma palabra, y Siguiente durante la lectura |
+| Interfaz solo con teclado (`pruebas/interfaz-teclado.mjs`, Chrome headless) | 16 de 16 comprobaciones correctas: pregunta con solo espacios sin petición, selectores, botón desactivado, turnos antes de la síntesis, navegación, filtro, foco conservado, Reproducir/Pausar y 375 px sin desbordamiento. Capturas en `pruebas/capturas-ampliacion/` |
+| `tsc`, `eslint` y `npm run build` | Sin errores |
 
 ## 7. Diseño de la interfaz (decisiones del usuario)
 
-1. La pregunta aparece **vacía**, con una sugerencia como *placeholder*.
+1. La pregunta aparece **vacía**, con una sugerencia como *placeholder*. Con el campo vacío, **Tab escribe la sugerencia** (el foco se queda en el campo); con texto, Tab pasa al siguiente control como siempre.
 2. Paleta **https://coolors.co/palette/d00000-ffba08-3f88c5-032b43-136f63**:
    - azul marino `#032B43`: cabecera y texto;
    - amarillo `#FFBA08`: botón y destacados;
@@ -130,13 +177,20 @@ También se probó en **producción (Vercel)**: el debate da 200 en unos 36–39
 3. Primero se probó una versión desenfadada, pero el usuario la pidió **más seria**. Por eso **no hay emojis**, los textos son formales («Iniciar debate», «Síntesis de la moderadora», «Acuerdos», «Desacuerdos», «Cuestión abierta») y la tipografía es Space Grotesk para títulos e Inter para el texto.
 4. Avatares con **BoopFace** (`boopface@0.9.2`, versión fija; revisado: sin dependencias ni scripts de instalación ni llamadas de red). Se usa la versión `lite`, cargada solo en el navegador.
 5. **Robots según la personalidad** (`robotLooks.ts`). El color de la cabeza es el de cada IA; lo que cambia es el aspecto y las expresiones:
-   - **Optimista:** cabeza redonda y ojos amarillos; sonríe y da saltitos.
-   - **Escéptica:** cabeza cuadrada, ojos rasgados y sin antena; entorna los ojos y desconfía.
-   - **Pragmática:** sin antena; asiente y observa.
-   - **Filósofa ética:** ojos azul claro; sopesa y piensa.
-   - **Abogada del diablo:** ojos oscuros rasgados; sonrisa pícara y guiño.
+   Desde la ampliación hay 8 personalidades:
+   - **Analítica:** cabeza algo cuadrada, ojos de corte recto y mirada fija; examina y observa.
+   - **Escéptica:** cabeza cuadrada, ojos rasgados y sin antena; recela y niega con la cabeza.
+   - **Pragmática:** forma equilibrada y sin antena; asiente y observa.
+   - **Creativa:** muy redonda y con ojos amarillos; ojos de tragaperras y saltitos.
+   - **Empática:** redondeada y con ojos rosados; corazón y asentimiento.
+   - **Estratega:** ojos amarillos de corte recto; piensa y sopesa.
+   - **Pedagógica:** redondeada y con ojos azul claro; guiño y asentimiento.
+   - **Conciliadora:** muy redondeada; reverencia y sonrisa.
 
    Mientras se debate, los robots muestran la animación de espera. La moderadora muestra «éxito» al terminar y, si algo falla, el robot de la parte que ha fallado muestra «fallo».
+
+6. **Diseño neumórfico** (ampliación). Mantiene la paleta, las fuentes, la cabecera azul marino y la ausencia de emojis.
+   La configuración va en relieve, las intervenciones en un panel hundido y la síntesis destacada en verde azulado. Ver la sección 2b.
 
 ## 8. Problemas encontrados y cómo se resolvieron
 
@@ -149,12 +203,23 @@ También se probó en **producción (Vercel)**: el debate da 200 en unos 36–39
   - Al pasar la URL a `vercel env add` con una tubería de Windows PowerShell, se añadían caracteres invisibles y la URL quedaba inválida. Ahora se pasa desde Node, y el servidor limpia los posibles BOM y espacios.
 - **`vercel link` modifica `.env.local`.** Añade `VERCEL_OIDC_TOKEN`, pero conserva las demás claves.
 - **PowerShell 5.1 y los `.ps1` con acentos.** Necesitan estar guardados en UTF-8 **con BOM**.
+- **Ampliación: la moderación a veces supera los 180 s** (pasó en 1 de 4 intentos). La interfaz muestra el error de Ollama con el botón «Reintentar», y los turnos ya recibidos se conservan en `partialTurns`. Si pasa a menudo, subir `OLLAMA_TIMEOUT_MS`; Vercel corta a los 300 s por `maxDuration`.
+- **Ampliación: «Siguiente» perdía el foco al llegar al último turno**, porque quedaba `disabled`. Se cambió a `aria-disabled`: se ve igual y el foco se queda.
+- **Ampliación: el textarea cortaba la pregunta en el móvil.** Ahora crece con el texto (`field-sizing: content`).
+- **Voz: una prueba lanzó un debate real por error** (unos céntimos). La simulación de `/api/debate` tenía un salto de línea literal dentro de una cadena; el script inyectado fallaba en silencio y se usaba el `fetch` real. Se corrigió con `String.fromCharCode(10)`, y la prueba ahora se aborta si la simulación no está activa.
+- **Voz: las pruebas con voz real suenan por los altavoces** (Chrome usa las voces de Windows aunque vaya con `--mute-audio`). Por eso la prueba guardada usa una voz simulada.
+- **Ampliación: los modelos a veces escriben `*cursiva*`.** Ahora se muestra como énfasis en lugar de con asteriscos.
 
 ## 9. Pendiente o recomendado
 
 - [ ] **Regenerar las claves de OpenAI y Mistral**, porque se pegaron en el chat. Después, actualizarlas en `.env.local` y en Vercel con `npx vercel env add NOMBRE production --sensitive --force` y volver a desplegar.
 - [ ] Activar la verificación en dos pasos en Vercel: https://vercel.com/account/settings/authentication
 - [ ] Mantener el PC encendido, con el túnel abierto, hasta que se corrija la entrega. Si se reinicia, ejecutar `tunel\iniciar.ps1`.
+- [x] Ampliación revisada por el usuario y subida a GitHub.
+- [ ] **Desplegar la ampliación en Vercel** cuando el usuario lo pida:
+  - desplegar en Vercel con `tunel\iniciar.ps1` o con `npx vercel deploy --prod --yes`.
+
+  Las variables de Vercel ya están configuradas (`OPENAI_API_KEY`, `MISTRAL_API_KEY`, `OLLAMA_URL`, `OLLAMA_PROXY_TOKEN`). Hay que comprobar que `OLLAMA_URL` es la del túnel actual.
 - [ ] Opcional: un túnel con nombre fijo (requiere una cuenta de Cloudflare y un dominio), para no tener que actualizar `OLLAMA_URL` en cada reinicio.
 
 ## 10. Historial de commits
@@ -170,4 +235,28 @@ También se probó en **producción (Vercel)**: el debate da 200 en unos 36–39
 | `96ce9ee` | Robots con aspecto y expresiones según la personalidad |
 | `f061a88` | Arreglo del despliegue: `/api/health` dinámico y valores de entorno saneados |
 | `ac7c049` | `memory.md` con este resumen |
-| *(este commit)* | Proyecto movido a `D:\Jaume\mesa-debate-ia`; `iniciar.ps1` reintenta la comprobación final |
+| `fe929f4` | Proyecto movido a `D:\Jaume\mesa-debate-ia`; `iniciar.ps1` reintenta la comprobación final |
+| *(este commit)* | Ampliación: 8 personalidades, debate recorrible (streaming, navegación, filtro, Reproducir/Pausar), diseño neumórfico, sugerencia con Tab y lectura en voz alta con una voz por bot. Revisado por el usuario y subido a GitHub con su permiso (sin desplegar en Vercel) |
+
+## 11. Registro de cambios
+
+Cada cambio se apunta aquí (ver la regla al principio) con la fecha, qué se cambió, los archivos y el motivo.
+
+| Fecha | Cambio | Archivos | Motivo |
+|---|---|---|---|
+| 2026-12-02 | Proyecto copiado a `D:\Jaume\mesa-debate-ia`; desde entonces se trabaja solo aquí | — | Petición del usuario |
+| 2026-12-02 | Regla: todo cambio se apunta en `memory.md` | `memory.md` | Petición del usuario |
+| 2026-12-02 | Catálogo con las 8 personalidades del enunciado y su descripción breve | `src/lib/personalities.ts` | Ampliación, punto 1 |
+| 2026-12-02 | Aspecto de los robots para las 8 personalidades | `src/app/robotLooks.ts` | Mantener la estética de un robot por personalidad |
+| 2026-12-02 | Endpoint con modo NDJSON (turnos en directo), `precheckOllama`, *hooks* e `INTERNAL_ERROR` | `route.ts`, `debate.ts`, `debate-types.ts` | Ampliación, punto 2: mostrar las intervenciones antes de la síntesis |
+| 2026-12-02 | Interfaz reescrita: validación sin petición, espera, reintento, navegación, contador, filtro y Reproducir/Pausar | `src/app/DebateApp.tsx` | Ampliación, punto 2 |
+| 2026-12-02 | Diseño neumórfico, foco visible, estados activo y desactivado, pantalla estrecha | `globals.css`, `page.module.css` | Ampliación, punto 3 |
+| 2026-12-02 | El botón de enviar solo se desactiva mientras se genera; con la pregunta vacía muestra un mensaje y no hace la petición | `DebateApp.tsx` | Que, usando el teclado, se vea por qué no se envía |
+| 2026-12-02 | Anterior/Siguiente con `aria-disabled`, textarea que crece y énfasis Markdown | `DebateApp.tsx`, `page.module.css` | Fallos vistos en las pruebas con teclado y en el móvil |
+| 2026-12-02 | Pruebas: ids nuevos en las pruebas 1–3, prueba 4 (escéptica frente a empática), `interfaz-teclado.mjs` y capturas | `pruebas/*` | Pruebas que pide la ampliación |
+| 2026-12-02 | README y `pruebas/README.md` actualizados | `README.md`, `pruebas/README.md` | Documentar la ampliación |
+| 2026-12-02 | Tab con el campo de la pregunta vacío escribe la pregunta sugerida (constante `SUGGESTION`; no lo hace con Shift+Tab, con solo espacios ni si ya hay texto, para no atrapar el foco). El texto de ayuda lo indica. Prueba añadida a `interfaz-teclado.mjs`; verificada aparte con 6 comprobaciones sin lanzar debates | `DebateApp.tsx`, `pruebas/interfaz-teclado.mjs` | Petición del usuario |
+| 2026-12-02 | Lectura en voz alta al reproducir, con subrayado de lo leído y resaltado de la palabra actual (Web Speech API; por frases, retoma tras pausar y estima la posición si el navegador no informa de cada palabra) | `src/app/useNarrator.ts` (nuevo), `DebateApp.tsx`, `page.module.css` | Petición del usuario |
+| 2026-12-02 | Una voz distinta por bot (OpenAI → Pablo, Mistral → Helena, DeepSeek → Laura) con tono propio, nombre de la voz visible y botón «Escuchar la síntesis» con la voz de DeepSeek | `useNarrator.ts`, `DebateApp.tsx`, `page.module.css` | Petición del usuario: distinguir a los bots por la voz |
+| 2026-12-02 | Prueba sin sonido ni coste `pruebas/voz-simulada.mjs` (8/8) | `pruebas/voz-simulada.mjs` | Verificar la voz sin altavoces ni llamadas de pago |
+| 2026-12-02 | Commit y push a GitHub de toda la ampliación | — | Orden del usuario tras revisarla |

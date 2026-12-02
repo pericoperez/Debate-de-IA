@@ -52,12 +52,25 @@ Navegador ──POST /api/debate──► Servidor Next.js (route handler)
 ### `POST /api/debate`
 
 ```json
-{ "question": "¿Debería prohibirse la IA generativa en los exámenes de FP?",
-  "profiles": { "openai": "optimista", "mistral": "esceptica" },
+{ "question": "¿Debería prohibirse el uso de IA en las pruebas prácticas de programación?",
+  "profiles": { "openai": "analitica", "mistral": "esceptica" },
   "rounds": 2 }
 ```
 
-Perfiles válidos: `optimista`, `esceptica`, `pragmatica`, `etica`, `provocadora`. `rounds` es opcional (1–3, por defecto 2).
+Perfiles válidos (las 8 personalidades del enunciado de la ampliación):
+
+| id | Nombre | Cómo argumenta |
+|---|---|---|
+| `analitica` | Analítica | Divide el problema en partes y explica los supuestos de su argumento. |
+| `esceptica` | Escéptica | Cuestiona las afirmaciones, pide evidencias y busca contraejemplos. |
+| `pragmatica` | Pragmática | Propone soluciones aplicables y explica cómo llevarlas a la práctica. |
+| `creativa` | Creativa | Explora alternativas poco habituales y las ilustra con ejemplos. |
+| `empatica` | Empática | Examina cómo afectaría cada decisión a las personas implicadas. |
+| `estratega` | Estratega | Compara las consecuencias a corto y largo plazo y establece prioridades. |
+| `pedagogica` | Pedagógica | Explica las ideas con ejemplos sencillos y preguntas que ayudan a entenderlas. |
+| `conciliadora` | Conciliadora | Busca puntos en común y propone acuerdos entre posturas distintas. |
+
+`rounds` es opcional (1–3, por defecto 2; cada ronda son 2 turnos).
 
 **200** — cada turno indica quién habla; la síntesis de la moderadora va aparte, en `moderation`:
 
@@ -65,9 +78,9 @@ Perfiles válidos: `optimista`, `esceptica`, `pragmatica`, `etica`, `provocadora
 {
   "requestId": "8cfceee6",
   "question": "…",
-  "participants": { "openai": { "model": "gpt-4.1-mini", "profile": "optimista", "profileName": "Optimista tecnológica" }, "mistral": { … } },
+  "participants": { "openai": { "model": "gpt-4.1-mini", "profile": "analitica", "profileName": "Analítica" }, "mistral": { … } },
   "turns": [
-    { "turn": 1, "speaker": "openai",  "model": "gpt-4.1-mini",         "profile": "optimista", "profileName": "…", "text": "…", "durationMs": 2560 },
+    { "turn": 1, "speaker": "openai",  "model": "gpt-4.1-mini",         "profile": "analitica", "profileName": "…", "text": "…", "durationMs": 2560 },
     { "turn": 2, "speaker": "mistral", "model": "mistral-small-latest", "profile": "esceptica", "profileName": "…", "text": "…", "durationMs": 1499 }
   ],
   "moderation": { "speaker": "moderadora", "provider": "ollama", "model": "deepseek-r1:8b",
@@ -88,6 +101,25 @@ Perfiles válidos: `optimista`, `esceptica`, `pragmatica`, `etica`, `provocadora
 
 `stage` indica en qué fase falló (`comprobacion`, `debate` o `moderacion`) y `partialTurns` incluye los turnos generados antes del fallo.
 Los mensajes de error de los proveedores pasan por un filtro que elimina cualquier texto con forma de clave.
+Un error inesperado del propio servidor devuelve 500 `INTERNAL_ERROR` con `failedPart: "servidor"`.
+
+### Modo streaming (lo usa la interfaz)
+
+Si la petición lleva la cabecera `Accept: application/x-ndjson`, el servidor valida y comprueba Ollama igual que antes
+(los errores de esas fases siguen siendo un JSON normal con su código HTTP) y después responde con un **NDJSON**: un objeto
+JSON por línea, a medida que el debate avanza. Así la interfaz muestra cada intervención en cuanto llega, antes de la síntesis.
+
+```
+{"type":"start","requestId":"…","question":"…","participants":{…},"totalTurns":4}
+{"type":"turn","turn":{ "turn":1, "speaker":"openai", … }}
+{"type":"turn","turn":{ "turn":2, "speaker":"mistral", … }}
+…
+{"type":"moderating"}
+{"type":"result","result":{ …la misma respuesta 200 de arriba… }}
+```
+
+Si algo falla a mitad, la última línea es `{"type":"error","status":502,"requestId":"…","error":{…},"partialTurns":[…]}`.
+Sin esa cabecera (por ejemplo con `curl` o con `pruebas/ejecutar.ps1`) la respuesta es el JSON único de siempre.
 
 ## Cómo llega la personalidad al modelo
 
@@ -99,6 +131,27 @@ Los mensajes de error de los proveedores pasan por un filtro que elimina cualqui
    `assistant` y las del rival como `user` («Intervención de «Escéptica crítica»: … Responde a esta intervención»).
 
 El navegador nunca envía el texto del prompt: no puede inyectar instrucciones propias en el `system`.
+
+## Interfaz
+
+- **Configuración** (panel en relieve): pregunta, dos selectores independientes de personalidad (OpenAI y Mistral) que muestran
+  la descripción breve de la elegida, y número de rondas. Cada robot BoopFace cambia de aspecto según su personalidad.
+- **Validación en el navegador**: una pregunta vacía o con solo espacios **no genera ninguna petición**; se marca el campo y se explica.
+- **Espera y reintento**: el botón se desactiva y muestra «Generando debate…» mientras se genera; las intervenciones aparecen
+  una a una antes de la síntesis. Si hay un error, el botón **Reintentar** repite la petición conservando la pregunta y las personalidades.
+- **Recorrer el debate** (panel hundido): botones **Anterior / Siguiente**, contador «Turno 2 de 5», filtro **Todos / OpenAI / Mistral**,
+  línea de turnos y teclas ← →. Cada intervención indica quién habla y con qué personalidad. La navegación y el filtro usan solo
+  los datos ya recibidos (no hacen peticiones). **Reproducir / Pausar** avanza solo al ritmo de lectura y se detiene en el último
+  turno o al empezar otro debate. Un debate nuevo reinicia el turno y el filtro.
+- **Lectura en voz alta**: al reproducir, cada intervención se lee con la síntesis de voz del navegador (Web Speech API, sin
+  claves). Primero se dice quién habla; lo ya leído se subraya y la palabra que suena se resalta. Pasa de turno al acabar de leer,
+  y Pausar retoma desde la misma palabra. **Cada bot tiene su propia voz y su tono** (en Windows: OpenAI → Pablo, Mistral → Helena,
+  DeepSeek → Laura), y el nombre de la voz se ve en su tarjeta y en cada intervención. «Escuchar la síntesis» la lee con la voz de
+  DeepSeek. «Leer en voz alta» quita la voz, y entonces se avanza por tiempo. Lógica en `src/app/useNarrator.ts`.
+- **Síntesis** de la moderadora, destacada en verde azulado: acuerdos, desacuerdos y cuestión abierta.
+- **Diseño neumórfico**: superficies de tonos próximos con sombras suaves (relieve = activo, hundido = seleccionado, plano y gris =
+  desactivado), foco de teclado visible (anillo azul), colores por participante (azul OpenAI, rojo Mistral, verde DeepSeek),
+  adaptado a pantallas estrechas y a `prefers-reduced-motion`. Se puede completar un debate solo con el teclado.
 
 ## Claves y seguridad
 
@@ -115,7 +168,10 @@ Con el servidor en marcha (`npm run dev`):
 powershell -ExecutionPolicy Bypass -File pruebas\ejecutar.ps1
 ```
 
-Guarda las respuestas en `pruebas/resultados/` y muestra el final de `logs/servidor.log`. Detalle en [`pruebas/README.md`](pruebas/README.md).
+Guarda las respuestas en `pruebas/resultados/` (0613) y `pruebas/resultados-ampliacion/` (comparación de personalidades) y muestra el
+final de `logs/servidor.log`. La interfaz se prueba solo con el teclado con `node pruebas/interfaz-teclado.mjs <carpeta>`, y la lectura en voz alta
+(sin sonido y sin llamar a los modelos) con `node pruebas/voz-simulada.mjs <carpeta>`.
+Detalle en [`pruebas/README.md`](pruebas/README.md).
 
 ---
 

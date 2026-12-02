@@ -1,6 +1,13 @@
 // POST /api/debate — coordina el debate OpenAI ↔ Mistral y la moderación de DeepSeek (Ollama).
-import type { DebateResponse, ErrorResponse } from "@/lib/debate-types";
-import { DebateError, runDebate } from "@/lib/server/debate";
+//
+// Dos formas de respuesta:
+// - Por defecto: un único JSON (DebateResponse o ErrorResponse). Es lo que usan las pruebas con curl.
+// - Con la cabecera `Accept: application/x-ndjson`: streaming de eventos (DebateStreamEvent), un JSON por
+//   línea, para que la interfaz muestre cada intervención en cuanto existe mientras DeepSeek modera.
+// En los dos casos, la validación y la comprobación de Ollama se hacen ANTES de llamar a OpenAI y Mistral
+// y sus errores se devuelven como JSON normal con su código HTTP.
+import type { DebateResponse, DebateStreamEvent, ErrorResponse } from "@/lib/debate-types";
+import { DebateError, participantsOf, precheckOllama, runDebate } from "@/lib/server/debate";
 import { log } from "@/lib/server/log";
 import { validateDebateRequest } from "@/lib/server/validation";
 
@@ -9,6 +16,7 @@ export const maxDuration = 300;
 
 export async function POST(request: Request): Promise<Response> {
   const requestId = crypto.randomUUID().slice(0, 8);
+  const streaming = (request.headers.get("accept") ?? "").includes("application/x-ndjson");
 
   let body: unknown;
   try {
@@ -42,34 +50,95 @@ export async function POST(request: Request): Promise<Response> {
     openai_profile: req.profiles.openai,
     mistral_profile: req.profiles.mistral,
     rounds: req.rounds,
+    modo: streaming ? "streaming" : "json",
   });
 
-  // 2) Debate + moderación.
-  const started = Date.now();
+  // 2) Comprobación de Ollama (sin gastar llamadas a OpenAI/Mistral si la moderadora no está).
   try {
-    const result: DebateResponse = await runDebate(requestId, req);
-    log(requestId, "✓ debate completado", { turns: result.turns.length, total_ms: Date.now() - started });
-    return Response.json(result);
+    await precheckOllama(requestId);
   } catch (err) {
-    if (err instanceof DebateError) {
-      const pe = err.providerError;
-      log(requestId, "✗ debate fallido", {
-        failed_part: pe.provider,
-        stage: err.stage,
-        code: pe.code,
-        http: pe.httpStatus,
-        partial_turns: err.partialTurns.length,
+    return failure(requestId, err);
+  }
+
+  // 3) Debate + moderación.
+  const started = Date.now();
+  if (!streaming) {
+    try {
+      const result: DebateResponse = await runDebate(requestId, req, { skipPrecheck: true });
+      log(requestId, "✓ debate completado", { turns: result.turns.length, total_ms: Date.now() - started });
+      return Response.json(result);
+    } catch (err) {
+      return failure(requestId, err);
+    }
+  }
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: DebateStreamEvent) => controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+      send({
+        type: "start",
+        requestId,
+        question: req.question,
+        participants: participantsOf(req),
+        totalTurns: req.rounds * 2,
       });
-      return error(pe.httpStatus, {
+      try {
+        const result = await runDebate(requestId, req, {
+          skipPrecheck: true,
+          onTurn: (turn) => send({ type: "turn", turn }),
+          onModerating: () => send({ type: "moderating" }),
+        });
+        log(requestId, "✓ debate completado", { turns: result.turns.length, total_ms: Date.now() - started });
+        send({ type: "result", result });
+      } catch (err) {
+        const { status, payload } = describe(requestId, err);
+        send({ type: "error", status, ...payload });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
+
+/** Convierte un fallo en el JSON de error controlado (y lo registra). */
+function describe(requestId: string, err: unknown): { status: number; payload: ErrorResponse } {
+  if (err instanceof DebateError) {
+    const pe = err.providerError;
+    log(requestId, "✗ debate fallido", {
+      failed_part: pe.provider,
+      stage: err.stage,
+      code: pe.code,
+      http: pe.httpStatus,
+      partial_turns: err.partialTurns.length,
+    });
+    return {
+      status: pe.httpStatus,
+      payload: {
         requestId,
         error: { code: pe.code, failedPart: pe.provider, stage: err.stage, message: pe.message },
         partialTurns: err.partialTurns,
-      });
-    }
-    // Error inesperado: no filtramos detalles internos al cliente.
-    log(requestId, "✗ error interno", { message: (err as Error)?.message });
-    return Response.json({ requestId, error: { code: "INTERNAL_ERROR", message: "Error interno del servidor." } }, { status: 500 });
+      },
+    };
   }
+  // Error inesperado: no filtramos detalles internos al cliente.
+  log(requestId, "✗ error interno", { message: (err as Error)?.message });
+  return {
+    status: 500,
+    payload: {
+      requestId,
+      error: { code: "INTERNAL_ERROR", failedPart: "servidor", message: "Error interno del servidor." },
+    },
+  };
+}
+
+function failure(requestId: string, err: unknown): Response {
+  const { status, payload } = describe(requestId, err);
+  return error(status, payload);
 }
 
 function error(status: number, payload: ErrorResponse): Response {

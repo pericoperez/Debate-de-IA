@@ -1,1 +1,1 @@
-{ "question": "¿Debería prohibirse el uso de IA generativa en los exámenes de FP?", "profiles": { "openai": "optimista", "mistral": "pirata" } }
+{"question":"¿Debería prohibirse el uso de IA generativa en los exámenes de FP?","profiles":{"openai":"analitica","mistral":"pirata"}}

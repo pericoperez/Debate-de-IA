@@ -1,21 +1,31 @@
-/* Paleta: https://coolors.co/palette/d00000-ffba08-3f88c5-032b43-136f63 */
+/* Paleta: https://coolors.co/palette/d00000-ffba08-3f88c5-032b43-136f63
+   Diseño neumórfico: superficies del mismo tono que el fondo, con una sombra clara arriba a la
+   izquierda y otra oscura abajo a la derecha (relieve) o hacia dentro (hundido). */
 :root {
   --red: #d00000; /* Mistral, errores */
-  --amber: #ffba08; /* botón y destacados */
+  --amber: #ffba08; /* botón principal y destacados */
   --blue: #3f88c5; /* OpenAI */
   --navy: #032b43; /* cabecera y texto */
   --teal: #136f63; /* DeepSeek, moderadora */
 
-  --red-soft: #fde8e8;
-  --amber-soft: #fff4d6;
-  --blue-soft: #e6f0f9;
-  --teal-soft: #e2f1ee;
+  --red-soft: #f6dcdc;
+  --blue-soft: #dbe7f2;
+  --teal-soft: #d6e9e5;
 
-  --background: #f6f9fc;
+  /* Superficie neumórfica (tono gris azulado próximo al azul marino) */
+  --neu: #e3e9ef;
+  --neu-light: #ffffff;
+  --neu-dark: #b8c3cd;
+  --raised: 8px 8px 18px var(--neu-dark), -8px -8px 18px var(--neu-light);
+  --raised-sm: 4px 4px 9px var(--neu-dark), -4px -4px 9px var(--neu-light);
+  --inset: inset 5px 5px 10px var(--neu-dark), inset -5px -5px 10px var(--neu-light);
+  --inset-sm: inset 3px 3px 6px var(--neu-dark), inset -3px -3px 6px var(--neu-light);
+
+  --background: var(--neu);
   --foreground: var(--navy);
-  --surface: #ffffff;
-  --muted: #4d6475;
-  --border: #d5e1ea;
+  --muted: #45596a; /* 6:1 sobre --neu */
+  --border: #cbd5de;
+  --focus: #1f6fb2;
 
   color-scheme: light;
 }
@@ -58,6 +68,13 @@ h3 {
 a {
   color: inherit;
   text-decoration: none;
+}
+
+/* Foco de teclado siempre visible (anillo azul con separación). */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 6px;
 }
 
 ::selection {

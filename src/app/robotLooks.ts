@@ -18,49 +18,76 @@ export interface RobotLook {
 }
 
 export const ROBOT_LOOKS: Record<PersonalityId, RobotLook> = {
-  // Optimista: redonda, ojos amarillos, sonríe y da saltitos.
-  optimista: {
-    eyeColor: "#ffba08",
-    roundness: 100,
-    sharpEyes: false,
+  // Analítica: cabeza algo cuadrada, ojos de corte recto, mirada fija; examina y observa con detalle.
+  analitica: {
+    eyeColor: "#ffffff",
+    roundness: 25,
+    sharpEyes: true,
     antenna: true,
-    idleGaze: true,
-    expressions: ["success", "bounce"],
+    idleGaze: false,
+    expressions: ["inspect", "observe"],
   },
-  // Escéptica: cuadrada, ojos de corte recto, sin antena, mirada fija; entorna los ojos y desconfía.
+  // Escéptica: cuadrada, ojos de corte recto, sin antena; recela y niega con la cabeza.
   esceptica: {
     eyeColor: "#ffffff",
     roundness: 0,
     sharpEyes: true,
     antenna: false,
     idleGaze: false,
-    expressions: ["inspect", "wary"],
+    expressions: ["wary", "shake"],
   },
   // Pragmática: forma equilibrada, sin antena; asiente y observa.
   pragmatica: {
     eyeColor: "#ffffff",
-    roundness: 35,
+    roundness: 40,
     sharpEyes: false,
     antenna: false,
     idleGaze: false,
     expressions: ["affirm", "observe"],
   },
-  // Filósofa ética: redondeada, ojos azul claro; sopesa y piensa.
-  etica: {
-    eyeColor: "#cfe6f5",
-    roundness: 80,
+  // Creativa: muy redonda, ojos amarillos; ojos de tragaperras (ideas) y saltitos.
+  creativa: {
+    eyeColor: "#ffba08",
+    roundness: 100,
     sharpEyes: false,
     antenna: true,
     idleGaze: true,
-    expressions: ["ponder", "think"],
+    expressions: ["random", "bounce"],
   },
-  // Abogada del diablo: ojos oscuros de corte recto; sonrisa pícara y guiño.
-  provocadora: {
-    eyeColor: "#032b43",
-    roundness: 60,
-    sharpEyes: true,
+  // Empática: redondeada, ojos rosados; corazón y asentimiento.
+  empatica: {
+    eyeColor: "#ffd9e1",
+    roundness: 85,
+    sharpEyes: false,
     antenna: true,
     idleGaze: true,
-    expressions: ["smug", "wink"],
+    expressions: ["love", "affirm"],
+  },
+  // Estratega: ojos amarillos de corte recto; piensa y sopesa antes de decidir.
+  estratega: {
+    eyeColor: "#ffba08",
+    roundness: 45,
+    sharpEyes: true,
+    antenna: true,
+    idleGaze: false,
+    expressions: ["think", "ponder"],
+  },
+  // Pedagógica: redondeada, ojos azul claro; guiña y asiente para explicar.
+  pedagogica: {
+    eyeColor: "#cfe6f5",
+    roundness: 70,
+    sharpEyes: false,
+    antenna: true,
+    idleGaze: true,
+    expressions: ["wink", "affirm"],
+  },
+  // Conciliadora: muy redondeada; saluda con una reverencia y sonríe.
+  conciliadora: {
+    eyeColor: "#ffffff",
+    roundness: 90,
+    sharpEyes: false,
+    antenna: true,
+    idleGaze: true,
+    expressions: ["bow", "success"],
   },
 };

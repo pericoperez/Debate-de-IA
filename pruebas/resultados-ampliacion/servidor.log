@@ -1,0 +1,41 @@
+2026-12-02T17:02:16.825Z [debate 1f1ce0b1] ✗ rechazada            motivo="La pregunta no puede estar vacía." llamadas_a_modelos=0
+2026-12-02T17:02:16.863Z [debate 4e71ec7f] ✗ rechazada            motivo="Perfil desconocido para 'mistral': \"pirata\". Valores válidos: analitica, esceptica, pragmatica, creativa, empatica, estratega, pedagogica, conciliadora." llamadas_a_modelos=0
+2026-12-02T17:02:16.911Z [debate 5a251524] petición recibida      question_chars=74 openai_profile=analitica mistral_profile=esceptica rounds=2 modo=json
+2026-12-02T17:02:16.915Z [debate 5a251524] ✓ ollama disponible    model=deepseek-r1:8b
+2026-12-02T17:02:16.916Z [debate 5a251524] → llamada openai       stage=debate turn=1 model=gpt-4.1-mini profile=analitica
+2026-12-02T17:02:19.415Z [debate 5a251524] ← respuesta openai     status=ok turn=1 ms=2499 chars=772
+2026-12-02T17:02:19.415Z [debate 5a251524] → llamada mistral      stage=debate turn=2 model=mistral-small-latest profile=esceptica
+2026-12-02T17:02:21.194Z [debate 5a251524] ← respuesta mistral    status=ok turn=2 ms=1779 chars=777
+2026-12-02T17:02:21.194Z [debate 5a251524] → llamada openai       stage=debate turn=3 model=gpt-4.1-mini profile=analitica
+2026-12-02T17:02:24.893Z [debate 5a251524] ← respuesta openai     status=ok turn=3 ms=3699 chars=722
+2026-12-02T17:02:24.893Z [debate 5a251524] → llamada mistral      stage=debate turn=4 model=mistral-small-latest profile=esceptica
+2026-12-02T17:02:26.932Z [debate 5a251524] ← respuesta mistral    status=ok turn=4 ms=2039 chars=763
+2026-12-02T17:02:26.933Z [debate 5a251524] → llamada ollama       stage=moderacion model=deepseek-r1:8b url=http://127.0.0.1:11434/api/chat
+2026-12-02T17:05:26.936Z [debate 5a251524] ✗ error ollama         code=PROVIDER_TIMEOUT
+2026-12-02T17:05:26.937Z [debate 5a251524] ✗ debate fallido       failed_part=ollama stage=moderacion code=PROVIDER_TIMEOUT http=504 partial_turns=4
+2026-12-02T17:05:26.976Z [debate 2b1f36fc] petición recibida      question_chars=74 openai_profile=analitica mistral_profile=empatica rounds=2 modo=json
+2026-12-02T17:05:26.981Z [debate 2b1f36fc] ✓ ollama disponible    model=deepseek-r1:8b
+2026-12-02T17:05:26.981Z [debate 2b1f36fc] → llamada openai       stage=debate turn=1 model=gpt-4.1-mini profile=analitica
+2026-12-02T17:05:29.318Z [debate 2b1f36fc] ← respuesta openai     status=ok turn=1 ms=2337 chars=656
+2026-12-02T17:05:29.319Z [debate 2b1f36fc] → llamada mistral      stage=debate turn=2 model=mistral-small-latest profile=empatica
+2026-12-02T17:05:30.759Z [debate 2b1f36fc] ← respuesta mistral    status=ok turn=2 ms=1440 chars=616
+2026-12-02T17:05:30.760Z [debate 2b1f36fc] → llamada openai       stage=debate turn=3 model=gpt-4.1-mini profile=analitica
+2026-12-02T17:05:33.100Z [debate 2b1f36fc] ← respuesta openai     status=ok turn=3 ms=2340 chars=691
+2026-12-02T17:05:33.100Z [debate 2b1f36fc] → llamada mistral      stage=debate turn=4 model=mistral-small-latest profile=empatica
+2026-12-02T17:05:34.748Z [debate 2b1f36fc] ← respuesta mistral    status=ok turn=4 ms=1648 chars=678
+2026-12-02T17:05:34.749Z [debate 2b1f36fc] → llamada ollama       stage=moderacion model=deepseek-r1:8b url=http://127.0.0.1:11434/api/chat
+2026-12-02T17:06:09.558Z [debate 2b1f36fc] ← respuesta ollama     status=ok ms=34809 acuerdos=3 desacuerdos=2
+2026-12-02T17:06:09.559Z [debate 2b1f36fc] ✓ debate completado    turns=4 total_ms=42578
+2026-12-02T17:06:25.402Z [debate c8e9b28e] petición recibida      question_chars=74 openai_profile=analitica mistral_profile=esceptica rounds=2 modo=json
+2026-12-02T17:06:25.406Z [debate c8e9b28e] ✓ ollama disponible    model=deepseek-r1:8b
+2026-12-02T17:06:25.407Z [debate c8e9b28e] → llamada openai       stage=debate turn=1 model=gpt-4.1-mini profile=analitica
+2026-12-02T17:06:28.038Z [debate c8e9b28e] ← respuesta openai     status=ok turn=1 ms=2631 chars=696
+2026-12-02T17:06:28.039Z [debate c8e9b28e] → llamada mistral      stage=debate turn=2 model=mistral-small-latest profile=esceptica
+2026-12-02T17:06:29.556Z [debate c8e9b28e] ← respuesta mistral    status=ok turn=2 ms=1517 chars=620
+2026-12-02T17:06:29.557Z [debate c8e9b28e] → llamada openai       stage=debate turn=3 model=gpt-4.1-mini profile=analitica
+2026-12-02T17:06:32.185Z [debate c8e9b28e] ← respuesta openai     status=ok turn=3 ms=2628 chars=707
+2026-12-02T17:06:32.186Z [debate c8e9b28e] → llamada mistral      stage=debate turn=4 model=mistral-small-latest profile=esceptica
+2026-12-02T17:06:33.585Z [debate c8e9b28e] ← respuesta mistral    status=ok turn=4 ms=1399 chars=579
+2026-12-02T17:06:33.585Z [debate c8e9b28e] → llamada ollama       stage=moderacion model=deepseek-r1:8b url=http://127.0.0.1:11434/api/chat
+2026-12-02T17:07:15.373Z [debate c8e9b28e] ← respuesta ollama     status=ok ms=41788 acuerdos=3 desacuerdos=2
+2026-12-02T17:07:15.374Z [debate c8e9b28e] ✓ debate completado    turns=4 total_ms=49967

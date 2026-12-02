@@ -122,23 +122,42 @@ async function moderate(requestId: string, req: Required<DebateRequest>, turns: 
   return moderation;
 }
 
-export async function runDebate(requestId: string, req: Required<DebateRequest>): Promise<DebateResponse> {
-  const turns: Turn[] = [];
-  const order: Debater[] = [];
-  for (let r = 0; r < req.rounds; r++) order.push("openai", "mistral");
-
-  // Comprobación previa: si la moderadora no está disponible, no gastamos llamadas de pago
-  // a OpenAI y Mistral. (Si Ollama cae durante el debate, lo detecta igualmente la moderación.)
+/**
+ * Comprobación previa: si la moderadora no está disponible, no gastamos llamadas de pago
+ * a OpenAI y Mistral. (Si Ollama cae durante el debate, lo detecta igualmente la moderación.)
+ */
+export async function precheckOllama(requestId: string): Promise<void> {
   try {
     await checkOllama();
     log(requestId, "✓ ollama disponible", { model: config.ollama.model });
   } catch (err) {
     if (err instanceof ProviderError) {
       log(requestId, "✗ error ollama", { stage: "comprobacion", code: err.code });
-      throw new DebateError(err, "comprobacion", turns);
+      throw new DebateError(err, "comprobacion", []);
     }
     throw err;
   }
+}
+
+export interface DebateHooks {
+  /** Se llama en cuanto se genera cada intervención (para enviarla al navegador antes de la síntesis). */
+  onTurn?: (turn: Turn) => void;
+  /** Se llama cuando empieza la moderación de DeepSeek. */
+  onModerating?: () => void;
+  /** true si ya se ha llamado a precheckOllama(). */
+  skipPrecheck?: boolean;
+}
+
+export async function runDebate(
+  requestId: string,
+  req: Required<DebateRequest>,
+  hooks: DebateHooks = {},
+): Promise<DebateResponse> {
+  const turns: Turn[] = [];
+  const order: Debater[] = [];
+  for (let r = 0; r < req.rounds; r++) order.push("openai", "mistral");
+
+  if (!hooks.skipPrecheck) await precheckOllama(requestId);
 
   for (const speaker of order) {
     const profile = PERSONALITIES[req.profiles[speaker]];
@@ -150,7 +169,9 @@ export async function runDebate(requestId: string, req: Required<DebateRequest>)
       const text = await CALL[speaker](buildMessages(speaker, req, turns));
       const durationMs = Date.now() - started;
       log(requestId, `← respuesta ${speaker}`, { status: "ok", turn: turnNo, ms: durationMs, chars: text.length });
-      turns.push({ turn: turnNo, speaker, model, profile: profile.id, profileName: profile.name, text, durationMs });
+      const turn: Turn = { turn: turnNo, speaker, model, profile: profile.id, profileName: profile.name, text, durationMs };
+      turns.push(turn);
+      hooks.onTurn?.(turn);
     } catch (err) {
       if (err instanceof ProviderError) {
         log(requestId, `✗ error ${speaker}`, { code: err.code, upstream: err.upstreamStatus, ms: Date.now() - started });
@@ -162,6 +183,7 @@ export async function runDebate(requestId: string, req: Required<DebateRequest>)
 
   let moderation: Moderation;
   try {
+    hooks.onModerating?.();
     moderation = await moderate(requestId, req, turns);
   } catch (err) {
     if (err instanceof ProviderError) {
@@ -171,14 +193,13 @@ export async function runDebate(requestId: string, req: Required<DebateRequest>)
     throw err;
   }
 
+  return { requestId, question: req.question, participants: participantsOf(req), turns, moderation };
+}
+
+/** Modelo y personalidad de cada participante (se envía también al empezar el streaming). */
+export function participantsOf(req: Required<DebateRequest>): DebateResponse["participants"] {
   return {
-    requestId,
-    question: req.question,
-    participants: {
-      openai: { model: config.openai.model, profile: req.profiles.openai, profileName: PERSONALITIES[req.profiles.openai].name },
-      mistral: { model: config.mistral.model, profile: req.profiles.mistral, profileName: PERSONALITIES[req.profiles.mistral].name },
-    },
-    turns,
-    moderation,
+    openai: { model: config.openai.model, profile: req.profiles.openai, profileName: PERSONALITIES[req.profiles.openai].name },
+    mistral: { model: config.mistral.model, profile: req.profiles.mistral, profileName: PERSONALITIES[req.profiles.mistral].name },
   };
 }

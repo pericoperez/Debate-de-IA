@@ -1,1 +1,1 @@
-{"requestId":"fb5c376c","error":{"code":"INVALID_INPUT","failedPart":"validacion","message":"La configuración del debate no es válida. No se ha contactado con ningún modelo.","details":["La pregunta no puede estar vacía."]}}
+{"requestId":"1f1ce0b1","error":{"code":"INVALID_INPUT","failedPart":"validacion","message":"La configuración del debate no es válida. No se ha contactado con ningún modelo.","details":["La pregunta no puede estar vacía."]}}
