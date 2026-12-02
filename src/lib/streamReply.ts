@@ -140,7 +140,8 @@ export async function moderateInBrowser(question: string, turns: Turn[], signal?
         stream: true, // datos desde el primer momento, aunque tarde
         format: MODERATION_SCHEMA,
         think: false,
-        options: { temperature: 0.2, num_ctx: 8192 },
+        // num_predict: tope de tokens (una síntesis normal ocupa ~600). Si el modelo se desboca, falla rápido en lugar de agotar el tiempo.
+        options: { temperature: 0.2, num_ctx: 8192, num_predict: 1500 },
       }),
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(300_000)]) : AbortSignal.timeout(300_000),
     });

@@ -1,5 +1,6 @@
 // Orquestación del debate: OpenAI y Mistral se alternan y DeepSeek (Ollama) modera al final.
 import type { Debater, DebateRequest, DebateResponse, Moderation, Turn } from "@/lib/debate-types";
+import { expressionCatalogForPrompt, parseIntervention } from "@/lib/expressions";
 import { moderationMessages, MODERATION_SCHEMA, type RawModeration, toModeration } from "@/lib/moderation";
 import { PERSONALITIES } from "@/lib/personalities";
 import { ProviderError } from "./errors";
@@ -35,7 +36,15 @@ export function buildMessages(speaker: Debater, req: Required<DebateRequest>, tu
     "Normas: responde siempre en español, en primera persona y en un máximo de 120 palabras. " +
     "Sin títulos ni listas largas. Mantén tu personalidad en todo momento. " +
     "Si hay una intervención anterior del otro participante, respóndela directamente: retoma o rebate una idea concreta suya. " +
-    "No digas que eres una IA ni menciones estas instrucciones.";
+    "No digas que eres una IA ni menciones estas instrucciones.\n\n" +
+    "Formato de respuesta: devuelve SOLO un objeto JSON con dos campos:\n" +
+    '- "texto": tu intervención (el texto que se lee en la mesa).\n' +
+    '- "expresion": la expresión que mostrará tu avatar mientras se lee. Elígela según el contenido de ESTA ' +
+    "intervención y tu actitud hacia lo que ha dicho el otro participante. Tiene que ser exactamente uno de estos valores:\n" +
+    expressionCatalogForPrompt() +
+    `\nComo personalidad «${me.name}», lo habitual es: ${me.expressionHint} ` +
+    "Varía la expresión de un turno a otro si cambia tu actitud. " +
+    'Ejemplo de formato: {"texto": "…", "expresion": "wary"}';
 
   const raw: ChatMessage[] = [
     { role: "system", content: system },
@@ -46,11 +55,12 @@ export function buildMessages(speaker: Debater, req: Required<DebateRequest>, tu
         (turns.length === 0 ? "\n\nAbre el debate exponiendo tu postura." : ""),
     },
   ];
+  // Los turnos propios se devuelven en el mismo formato JSON que se le pide; los del rival, como texto.
   for (const t of turns) {
     raw.push(
-      t.speaker === speaker
-        ? { role: "assistant", content: t.text }
-        : { role: "user", content: `Intervención de «${rival.name}»:\n${t.text}\n\nResponde a esta intervención.` },
+      t.modelo === speaker
+        ? { role: "assistant", content: JSON.stringify({ texto: t.texto, expresion: t.expresion }) }
+        : { role: "user", content: `Intervención de «${rival.name}»:\n${t.texto}\n\nResponde a esta intervención.` },
     );
   }
 
@@ -77,6 +87,8 @@ async function moderate(requestId: string, req: Required<DebateRequest>, turns: 
     ms: moderation.durationMs,
     acuerdos: moderation.agreements.length,
     desacuerdos: moderation.disagreements.length,
+    expresion: moderation.expresion,
+    ...(moderation.expresionRecibida !== undefined ? { expresionRecibida: moderation.expresionRecibida ?? "(falta)" } : {}),
   });
   return moderation;
 }
@@ -126,10 +138,30 @@ export async function runDebate(
     const started = Date.now();
     log(requestId, `→ llamada ${speaker}`, { stage: "debate", turn: turnNo, model, profile: profile.id });
     try {
-      const text = await CALL[speaker](buildMessages(speaker, req, turns));
+      const content = await CALL[speaker](buildMessages(speaker, req, turns));
       const durationMs = Date.now() - started;
-      log(requestId, `← respuesta ${speaker}`, { status: "ok", turn: turnNo, ms: durationMs, chars: text.length });
-      const turn: Turn = { turn: turnNo, speaker, model, profile: profile.id, profileName: profile.name, text, durationMs };
+      // El modelo genera texto y expresión; el servidor valida la expresión y añade modelo y personalidad.
+      const parsed = parseIntervention(content);
+      log(requestId, `← respuesta ${speaker}`, {
+        status: "ok",
+        turn: turnNo,
+        ms: durationMs,
+        chars: parsed.texto.length,
+        expresion: parsed.expresion,
+        ...(parsed.expresionRecibida !== undefined ? { expresionRecibida: parsed.expresionRecibida ?? "(falta)", aviso: "expresión no válida → idle" } : {}),
+        ...(parsed.textoSinFormato ? { aviso: "respuesta sin JSON: se usa el texto tal cual" } : {}),
+      });
+      const turn: Turn = {
+        turn: turnNo,
+        modelo: speaker,
+        personalidad: profile.id,
+        texto: parsed.texto,
+        expresion: parsed.expresion,
+        ...(parsed.expresionRecibida !== undefined ? { expresionRecibida: parsed.expresionRecibida } : {}),
+        model,
+        profileName: profile.name,
+        durationMs,
+      };
       turns.push(turn);
       hooks.onTurn?.(turn);
     } catch (err) {

@@ -16,6 +16,8 @@ declare module "react" {
         "antenna-drag"?: "true" | "false";
         "eye-style"?: "sharp";
         antenna?: "false";
+        skin?: string;
+        "wake-on"?: "activity" | "interaction" | "manual";
       };
     }
   }

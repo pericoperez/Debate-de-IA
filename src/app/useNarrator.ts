@@ -122,7 +122,7 @@ export function useNarrator() {
   const timers = useRef<number[]>([]);
 
   useEffect(() => {
-    if (!("speechSynthesis" in window)) return;
+    if (!window.speechSynthesis) return;
     const synth = window.speechSynthesis;
     const load = () => {
       voices.current = pickVoices();
@@ -154,7 +154,7 @@ export function useNarrator() {
   const stop = useCallback(() => {
     session.current++;
     clearTimers();
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    window.speechSynthesis?.cancel();
     return position.current;
   }, []);
 

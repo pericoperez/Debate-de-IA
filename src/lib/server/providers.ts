@@ -1,6 +1,7 @@
 // Llamadas a los tres modelos. Este módulo SOLO se importa desde rutas del servidor:
 // lee las claves de process.env, que nunca llegan al navegador.
 import type { ProviderName } from "@/lib/debate-types";
+import { EXPRESSIONS } from "@/lib/expressions";
 import { ProviderError } from "./errors";
 
 export interface ChatMessage {
@@ -138,14 +139,35 @@ function requireKey(provider: "openai" | "mistral"): string {
   return key;
 }
 
-/** OpenAI y Mistral comparten el formato "chat completions". */
+/**
+ * Salida estructurada de cada intervención: { texto, expresion }. OpenAI admite un esquema estricto con
+ * la lista de expresiones; Mistral, modo JSON. En ambos casos el servidor vuelve a validar la expresión.
+ */
+const INTERVENTION_SCHEMA = {
+  name: "intervencion",
+  strict: true,
+  schema: {
+    type: "object",
+    properties: { texto: { type: "string" }, expresion: { type: "string", enum: [...EXPRESSIONS] } },
+    required: ["texto", "expresion"],
+    additionalProperties: false,
+  },
+};
+
+/** OpenAI y Mistral comparten el formato "chat completions". Devuelve el contenido (JSON en texto). */
 async function chatCompletion(provider: "openai" | "mistral", messages: ChatMessage[]): Promise<string> {
   const { url, model } = config[provider];
   const key = requireKey(provider);
   const body =
     provider === "openai"
-      ? { model, messages, temperature: 0.8, max_completion_tokens: 400 }
-      : { model, messages, temperature: 0.8, max_tokens: 400 };
+      ? {
+          model,
+          messages,
+          temperature: 0.8,
+          max_completion_tokens: 500,
+          response_format: { type: "json_schema", json_schema: INTERVENTION_SCHEMA },
+        }
+      : { model, messages, temperature: 0.8, max_tokens: 500, response_format: { type: "json_object" } };
 
   const data = (await postJson(provider, url, { Authorization: `Bearer ${key}` }, body, config.timeoutMs)) as {
     choices?: { message?: { content?: string } }[];
@@ -293,7 +315,8 @@ export async function callOllamaJson<T>(messages: ChatMessage[], schema: object)
         // deepseek-r1 es un modelo de razonamiento: desactivamos el bloque <think> para que
         // devuelva directamente el JSON (y tarde menos).
         think: false,
-        options: { temperature: 0.2, num_ctx: 8192 },
+        // num_predict: tope de tokens (una síntesis normal ocupa ~600). Si el modelo se desboca, falla rápido en lugar de agotar el tiempo.
+        options: { temperature: 0.2, num_ctx: 8192, num_predict: 1500 },
       }),
       signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",

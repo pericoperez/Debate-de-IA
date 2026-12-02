@@ -1,5 +1,6 @@
 // Tipos del contrato JSON de POST /api/debate (compartidos entre servidor y navegador).
 import type { PersonalityId } from "./personalities";
+import type { Expression } from "./expressions";
 
 export type Debater = "openai" | "mistral";
 export type ProviderName = Debater | "ollama";
@@ -19,18 +20,33 @@ export interface DebateRequest {
 
 export type ModerationMode = "servidor" | "navegador";
 
+/** Los tres avatares: los dos participantes y DeepSeek, la moderadora. */
+export type Participant = Debater | "deepseek";
+
+/**
+ * Un turno del debate. `texto` y `expresion` los genera el modelo; `modelo` y `personalidad` los añade el
+ * servidor a partir de la configuración (así se sabe siempre qué modelo ha generado cada turno).
+ */
 export interface Turn {
   turn: number;
-  speaker: Debater;
+  modelo: Participant;
+  personalidad: PersonalityId | "moderadora";
+  texto: string;
+  /** Estado de BoopFace elegido por el modelo, validado en el servidor (si no es válido: "idle"). */
+  expresion: Expression;
+  /** Solo si el modelo envió una expresión no válida o no la envió (null): el valor recibido. */
+  expresionRecibida?: string | null;
+  /** Identificador del modelo (por ejemplo, gpt-4.1-mini). */
   model: string;
-  profile: PersonalityId;
   profileName: string;
-  text: string;
   durationMs: number;
 }
 
 export interface Moderation {
   speaker: "moderadora";
+  /** Estado de BoopFace elegido por DeepSeek para la conclusión (validado; si no es válido: "idle"). */
+  expresion: Expression;
+  expresionRecibida?: string | null;
   provider: "ollama";
   model: string;
   /** Dónde se ejecutó Ollama: en el servidor (este equipo) o en el navegador (ordenador de quien usa la web). */

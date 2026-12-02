@@ -46,3 +46,6 @@ next-env.d.ts
 
 .vercel
 .env*
+
+# BoopFace copiado desde node_modules (scripts/copiar-boopface.mjs)
+/public/vendor/

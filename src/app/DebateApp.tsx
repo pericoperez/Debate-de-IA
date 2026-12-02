@@ -1,14 +1,41 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Debater, DebateStreamEvent, ErrorResponse, Moderation, ModerationMode, Turn } from "@/lib/debate-types";
+import type { Debater, DebateStreamEvent, ErrorResponse, Moderation, ModerationMode, Participant, Turn } from "@/lib/debate-types";
+import { EXPRESSION_LABEL, type Expression } from "@/lib/expressions";
 import { PERSONALITIES, PERSONALITY_IDS, type PersonalityId } from "@/lib/personalities";
 import { checkBrowserOllama, moderateInBrowser, OllamaBrowserError, streamReply, type StreamProvider } from "@/lib/streamReply";
+import { DEMO_QUESTION, DEMO_TURNS } from "./demoDebate";
 import RobotAvatar, { type RobotWho } from "./RobotAvatar";
+import { useNarrow, useReducedMotion } from "./useMedia";
 import { useNarrator } from "./useNarrator";
 import styles from "./page.module.css";
 
-const LABEL: Record<Debater, string> = { openai: "OpenAI", mistral: "Mistral" };
+const LABEL: Record<Participant, string> = { openai: "OpenAI", mistral: "Mistral", deepseek: "DeepSeek" };
+
+/**
+ * Un paso de la navegación: un turno del debate o, al final, la conclusión de la moderadora
+ * (DeepSeek), que se recorre y se reproduce igual que los turnos y hace `play()` de su expresión.
+ */
+type Step = Turn & { conclusion?: boolean };
+
+function conclusionStep(m: Moderation, turnNo: number): Step {
+  const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+  return {
+    turn: turnNo,
+    modelo: "deepseek",
+    personalidad: "moderadora",
+    texto:
+      `Conclusión: ${n(m.agreements.length, "acuerdo", "acuerdos")} y ${n(m.disagreements.length, "desacuerdo", "desacuerdos")}. ` +
+      (m.openQuestion ? `Queda abierta una cuestión: ${m.openQuestion}` : ""),
+    expresion: m.expresion,
+    ...(m.expresionRecibida !== undefined ? { expresionRecibida: m.expresionRecibida } : {}),
+    model: m.model,
+    profileName: "Moderadora",
+    durationMs: m.durationMs,
+    conclusion: true,
+  };
+}
 
 /** Pregunta sugerida: se ve como placeholder y se escribe con Tab si el campo está vacío. */
 const SUGGESTION = "¿Debería prohibirse el uso de IA en las pruebas prácticas de programación?";
@@ -87,18 +114,29 @@ const PART_LABEL: Record<string, string> = {
 };
 
 type Status = "idle" | "loading" | "moderating" | "done" | "error";
-type Filter = "todos" | Debater;
+type Filter = "todos" | Participant;
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "todos", label: "Todos" },
   { id: "openai", label: "OpenAI" },
   { id: "mistral", label: "Mistral" },
+  { id: "deepseek", label: "DeepSeek" },
 ];
 
 /** Tiempo de lectura de un turno en reproducción automática (según su longitud). */
 const readingTime = (text: string) => Math.min(12_000, Math.max(4_000, text.length * 22));
 
-const visibleTurns = (turns: Turn[], filter: Filter) => (filter === "todos" ? turns : turns.filter((t) => t.speaker === filter));
+const visibleTurns = <T extends Turn>(turns: T[], filter: Filter) =>
+  filter === "todos" ? turns : turns.filter((t) => t.modelo === filter);
+
+/** Expresión que se muestra, con el aviso si el modelo envió una no válida. */
+function expressionNote(t: Turn): string {
+  const label = `${EXPRESSION_LABEL[t.expresion]} (${t.expresion})`;
+  if (t.expresionRecibida === undefined) return label;
+  return t.expresionRecibida === null
+    ? `${label}: el modelo no indicó ninguna`
+    : `${label}: «${t.expresionRecibida}» no está en el catálogo`;
+}
 
 export default function DebateApp() {
   // --- Configuración ---
@@ -137,13 +175,24 @@ export default function DebateApp() {
   const synthesisWord = readingSynthesis && narrator.spoken?.key === SYNTHESIS_KEY ? narrator.spoken : null;
   const resumeRef = useRef<{ turn: number; from: number } | null>(null);
 
+  // --- Prueba de los 28 estados y preferencias de pantalla ---
+  const [demo, setDemo] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const narrow = useNarrow();
+
   const busy = status === "loading" || status === "moderating";
   const isEmpty = question.trim().length === 0;
-  const visible = useMemo(() => visibleTurns(turns, filter), [turns, filter]);
-  const current = visible[Math.min(index, visible.length - 1)];
+  // Pasos navegables: los turnos y, cuando llega, la conclusión de la moderadora.
+  const steps = useMemo<Step[]>(
+    () => (moderation && status === "done" ? [...turns, conclusionStep(moderation, turns.length + 1)] : turns),
+    [turns, moderation, status],
+  );
+  const visible = useMemo(() => visibleTurns(steps, filter), [steps, filter]);
+  const current: Step | undefined = visible[Math.min(index, visible.length - 1)];
   const atEnd = index >= visible.length - 1;
-  // Total del contador: mientras se genera, los turnos previstos; después, los recibidos.
-  const plannedVisible = filter === "todos" ? plannedTurns : plannedTurns / 2;
+  // Total del contador: mientras se genera, los turnos previstos (y la conclusión); después, los recibidos.
+  const plannedVisible =
+    filter === "todos" ? plannedTurns + 1 : filter === "deepseek" ? 1 : plannedTurns / 2;
   const total = busy ? Math.max(plannedVisible, visible.length) : visible.length;
 
   // Si el usuario está en el último turno visible, sigue «en directo» a los turnos que van llegando.
@@ -173,6 +222,51 @@ export default function DebateApp() {
     });
   }, []);
 
+  // La conclusión es el último paso: si el usuario seguía «en directo» (o la reproducción esperaba), salta a ella.
+  const showConclusion = useCallback((m: Moderation, finalTurns: Turn[]) => {
+    setModeration(m);
+    setStatus("done");
+    const f = filterRef.current;
+    const follows = followRef.current && (!playingRef.current || waitingRef.current);
+    if (follows && (f === "todos" || f === "deepseek")) setIndex(f === "todos" ? finalTurns.length : 0);
+    else if (waitingRef.current) setPlaying(false); // con otro filtro, la conclusión no es visible: fin
+    waitingRef.current = false;
+  }, []);
+
+  /** Carga la prueba de los 28 estados en el mismo estado que un debate real. */
+  function loadDemo() {
+    abortRef.current?.abort();
+    setTurns(DEMO_TURNS);
+    setModeration(null);
+    setFailure(null);
+    setIndex(0);
+    setFilter("todos");
+    setPlaying(false);
+    setReadingSynthesis(false);
+    followRef.current = false;
+    filterRef.current = "todos";
+    setPlannedTurns(DEMO_TURNS.length);
+    setDebateQuestion(DEMO_QUESTION);
+    setModerationVia(null);
+    setStatus("done");
+    setDemo(true);
+    requestAnimationFrame(() => document.getElementById("stage-title")?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" }));
+  }
+
+  // Enlace directo a la prueba: https://debate-de-ia.vercel.app/#prueba-28
+  useEffect(() => {
+    const check = () => {
+      if (window.location.hash === "#prueba-28") loadDemo();
+    };
+    const t = setTimeout(check, 0);
+    window.addEventListener("hashchange", check);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("hashchange", check);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al abrir la página o cambiar el enlace
+  }, []);
+
   async function startDebate() {
     if (isEmpty) {
       // Pregunta vacía o solo espacios: no se envía ninguna petición.
@@ -199,6 +293,7 @@ export default function DebateApp() {
     setDebateQuestion(question.trim());
     setStatus("loading");
     setModerationVia(null);
+    setDemo(false);
 
     const fail = (payload: ErrorResponse) => {
       setFailure(payload);
@@ -236,14 +331,12 @@ export default function DebateApp() {
           finished = true;
           setTurns(event.result.turns);
           if (event.result.moderation) {
-            setModeration(event.result.moderation);
-            setStatus("done");
+            showConclusion(event.result.moderation, event.result.turns);
           } else {
             // Respaldo: la síntesis la genera el Ollama de este ordenador.
             setStatus("moderating");
             try {
-              setModeration(await moderateInBrowser(event.result.question, event.result.turns, ctrl.signal));
-              setStatus("done");
+              showConclusion(await moderateInBrowser(event.result.question, event.result.turns, ctrl.signal), event.result.turns);
             } catch (err) {
               if ((err as Error).name === "AbortError") return;
               const help = err instanceof OllamaBrowserError ? err.help : [];
@@ -309,8 +402,8 @@ export default function DebateApp() {
   }, []);
 
   const currentTurn = current?.turn;
-  const currentText = current?.text;
-  const currentSpeaker = current?.speaker;
+  const currentText = current?.texto;
+  const currentSpeaker = current?.modelo;
   const currentProfile = current?.profileName;
 
   // Sin voz: avanza al ritmo de lectura.
@@ -427,15 +520,33 @@ export default function DebateApp() {
             maxLength={500}
             placeholder={`Por ejemplo: ${SUGGESTION}`}
             aria-invalid={triedEmpty && isEmpty}
-            aria-describedby="question-help"
+            aria-describedby="question-help start-shortcut"
           />
-          <p id="question-help" className={triedEmpty && isEmpty ? styles.fieldError : styles.fieldHelp}>
-            {triedEmpty && isEmpty
-              ? "Escribe una pregunta: una pregunta vacía o con solo espacios no se envía."
-              : isEmpty && question === ""
-                ? "Pulsa Tab para usar la pregunta sugerida. Ctrl + Enter inicia el debate desde aquí."
-                : "Ctrl + Enter para iniciar el debate desde aquí."}
-          </p>
+          {triedEmpty && isEmpty && question !== "" ? (
+            <p id="question-help" className={styles.fieldError}>
+              Escribe una pregunta: una pregunta vacía o con solo espacios no se envía.
+            </p>
+          ) : question === "" ? (
+            // Indicativo de autocompletar: la tecla Tab, visible mientras se ve la sugerencia. También se puede
+            // pulsar (en el móvil no hay tecla Tab); tabIndex -1 para no añadir una parada más al recorrer con Tab.
+            <p id="question-help" className={triedEmpty ? styles.fieldError : styles.tabHint}>
+              {triedEmpty && <>Escribe una pregunta o usa la sugerida: </>}
+              <button
+                type="button"
+                tabIndex={-1}
+                className={styles.kbd}
+                onClick={() => {
+                  setQuestion(SUGGESTION);
+                  questionRef.current?.focus();
+                }}
+              >
+                Tab ↹
+              </button>{" "}
+              para escribir la pregunta sugerida
+            </p>
+          ) : (
+            <p id="question-help" className={styles.fieldHelp} />
+          )}
 
           <div className={styles.fighters}>
             {(["openai", "mistral"] as const).map((who) => {
@@ -444,7 +555,7 @@ export default function DebateApp() {
               return (
                 <div key={who} className={`${styles.fighter} ${styles[who]}`}>
                   <div className={styles.fighterHead}>
-                    <RobotAvatar who={who} personality={profiles[who]} size={56} mood={busy ? "waiting" : "idle"} loop />
+                    <RobotAvatar who={who} size={52} expression={busy ? "waiting-spin" : "idle"} reducedMotion={reducedMotion} />
                     <label htmlFor={id}>
                       <span className={styles.fighterName}>{LABEL[who]}</span>
                       <span className={styles.fighterRole}>
@@ -492,17 +603,31 @@ export default function DebateApp() {
                 </button>
               ))}
             </div>
-            <button type="submit" className={styles.primary} disabled={busy}>
-              {checking ? "Comprobando la moderadora…" : busy ? "Generando debate…" : hasDebate ? "Iniciar otro debate" : "Iniciar debate"}
-            </button>
+            <div className={styles.startGroup}>
+              <span id="start-shortcut" className={styles.shortcut}>
+                <kbd className={styles.kbdStatic}>Ctrl</kbd> + <kbd className={styles.kbdStatic}>Enter</kbd> desde la pregunta
+              </span>
+              <button type="submit" className={styles.primary} disabled={busy}>
+                {checking ? "Comprobando la moderadora…" : busy ? "Generando debate…" : hasDebate ? "Iniciar otro debate" : "Iniciar debate"}
+              </button>
+            </div>
           </div>
+          <p className={styles.demoRow}>
+            ¿Solo quieres ver los avatares?{" "}
+            <button type="button" className={styles.linkButton} onClick={loadDemo} disabled={busy}>
+              Prueba de los 28 estados
+            </button>{" "}
+            <span className={styles.meta}>(un turno por expresión, sin llamar a ningún modelo)</span>
+          </p>
         </form>
 
         {/* ---------------- Error + reintento ---------------- */}
         {failure && (
           <section className={styles.error} role="alert" aria-labelledby="error-title">
             <header className={styles.errorHead}>
-              {failedRobot(failure) && <RobotAvatar who={failedRobot(failure)!} size={48} mood="failure" />}
+              {failedRobot(failure) && (
+                <RobotAvatar who={failedRobot(failure)!} size={48} expression="failure" reducedMotion={reducedMotion} />
+              )}
               <h2 id="error-title">Error en {PART_LABEL[failure.error.failedPart] ?? failure.error.failedPart}</h2>
             </header>
             <p>{failure.error.message}</p>
@@ -534,6 +659,12 @@ export default function DebateApp() {
                   Intervenciones
                 </h2>
                 <p className={styles.stageQuestion}>«{debateQuestion}»</p>
+                {demo && (
+                  <p className={styles.demoNote}>
+                    Modo prueba: 28 turnos escritos a mano, uno por expresión, repartidos entre los tres avatares. Se
+                    recorren y se reproducen igual que un debate real.
+                  </p>
+                )}
               </div>
               <div className={styles.filter} role="group" aria-label="Filtrar por participante">
                 {FILTERS.map((f) => (
@@ -550,30 +681,58 @@ export default function DebateApp() {
               </div>
             </div>
 
+            {/* Reparto: los tres avatares siempre a la vista. El que habla se destaca y hace play(turno.expresion). */}
+            <Cast
+              current={current}
+              waiting={!current && busy}
+              moderating={status === "moderating" && atEnd}
+              // Personalidad con la que se generó el debate (de sus turnos), no la que haya ahora en el formulario.
+              profiles={{
+                openai: turns.find((t) => t.modelo === "openai")?.profileName ?? PERSONALITIES[profiles.openai].name,
+                mistral: turns.find((t) => t.modelo === "mistral")?.profileName ?? PERSONALITIES[profiles.mistral].name,
+              }}
+              size={narrow ? 56 : 84}
+              reducedMotion={reducedMotion}
+            />
+
             {current ? (
-              <article key={`${current.turn}-${filter}`} className={`${styles.turn} ${styles[`turn_${current.speaker}`]}`}>
-                <RobotAvatar key={current.turn} who={current.speaker} personality={current.profile} size={64} />
+              <article
+                key={`${current.turn}-${filter}`}
+                className={`${styles.turn} ${styles[`turn_${current.modelo}`]}`}
+                aria-label={`Turno de ${LABEL[current.modelo]}`}
+              >
                 <div className={styles.bubble}>
                   <header>
-                    <span className={`${styles.speaker} ${styles[`speaker_${current.speaker}`]}`}>{LABEL[current.speaker]}</span>
-                    <span className={styles.badge}>{current.profileName}</span>
+                    <span className={`${styles.speaker} ${styles[`speaker_${current.modelo}`]}`}>
+                      {current.modelo === "deepseek" ? "DeepSeek · Moderadora" : LABEL[current.modelo]}
+                    </span>
+                    {current.modelo !== "deepseek" && <span className={styles.badge}>{current.profileName}</span>}
                     <span className={styles.meta}>
-                      Intervención {current.turn} del debate · {current.model} · {(current.durationMs / 1000).toFixed(1)} s
-                      {voiceAvailable && narrator.voiceNames[current.speaker] && ` · voz ${narrator.voiceNames[current.speaker]}`}
+                      {current.conclusion ? "Conclusión del debate" : `Intervención ${current.turn}`}
+                      {demo ? " · prueba sin IA" : ` · ${current.model} · ${(current.durationMs / 1000).toFixed(1)} s`}
+                      {voiceAvailable && narrator.voiceNames[current.modelo] && ` · voz ${narrator.voiceNames[current.modelo]}`}
                     </span>
                   </header>
                   <p>
                     {renderRich(
-                      parseRich(current.text).segments,
+                      parseRich(current.texto).segments,
                       useVoice && narrator.spoken?.key === current.turn ? narrator.spoken : null,
                     )}
                   </p>
+                  <footer className={styles.turnFoot}>
+                    <span className={styles.expressionTag} title="Expresión elegida por el modelo para este turno">
+                      Expresión: {expressionNote(current)}
+                    </span>
+                    {current.conclusion && (
+                      <a className={styles.toConclusion} href="#synthesis-title">
+                        Ver la síntesis completa ↓
+                      </a>
+                    )}
+                  </footer>
                 </div>
               </article>
             ) : (
               <div className={styles.waiting} role="status">
-                <RobotAvatar who="openai" personality={profiles.openai} size={48} mood="waiting" />
-                <RobotAvatar who="mistral" personality={profiles.mistral} size={48} mood="waiting" />
                 <p>
                   {busy
                     ? "Generando la primera intervención…"
@@ -627,12 +786,17 @@ export default function DebateApp() {
                   <li key={t.turn}>
                     <button
                       type="button"
-                      className={`${styles.dot} ${styles[`dot_${t.speaker}`]}`}
+                      className={`${styles.dot} ${styles[`dot_${t.modelo}`]}`}
                       aria-current={i === index ? "step" : undefined}
-                      aria-label={`Ir al turno ${i + 1}: ${LABEL[t.speaker]}, ${t.profileName}`}
+                      aria-label={
+                        t.conclusion
+                          ? `Ir a la conclusión de la moderadora`
+                          : `Ir al turno ${i + 1}: ${LABEL[t.modelo]}, ${t.profileName}, ${EXPRESSION_LABEL[t.expresion].toLowerCase()}`
+                      }
+                      title={t.conclusion ? "Conclusión" : `${LABEL[t.modelo]} · ${EXPRESSION_LABEL[t.expresion]}`}
                       onClick={() => goTo(i)}
                     >
-                      {i + 1}
+                      {t.conclusion ? "C" : i + 1}
                     </button>
                   </li>
                 ))}
@@ -645,7 +809,7 @@ export default function DebateApp() {
         {/* ---------------- Síntesis de la moderadora ---------------- */}
         {(status === "moderating" || (status === "loading" && turns.length > 0)) && (
           <section className={styles.synthesisPending} role="status">
-            <RobotAvatar who="deepseek" size={52} mood="waiting" />
+            <RobotAvatar who="deepseek" size={52} expression="think" reducedMotion={reducedMotion} />
             <p>
               <strong>DeepSeek prepara la conclusión.</strong>{" "}
               {status === "moderating"
@@ -660,9 +824,9 @@ export default function DebateApp() {
         {moderation && status === "done" && (
           <section className={styles.moderation} aria-labelledby="synthesis-title">
             <header className={styles.moderationHead}>
-              <RobotAvatar who="deepseek" size={56} mood={readingSynthesis ? "waiting" : "success"} />
+              <RobotAvatar who="deepseek" size={64} expression={moderation.expresion} reducedMotion={reducedMotion} />
               <div>
-                <h2 id="synthesis-title">Síntesis de la moderadora</h2>
+                <h2 id="synthesis-title" tabIndex={-1}>Síntesis de la moderadora</h2>
                 <p className={styles.metaLight}>
                   DeepSeek · {moderation.model} · Ollama {moderation.via === "navegador" ? "de este ordenador" : "del servidor"} ·{" "}
                   {(moderation.durationMs / 1000).toFixed(1)} s
@@ -791,7 +955,7 @@ function BrowserModeration({ question, turns }: { question: string; turns: Turn[
     setText("");
     setErr("");
     setBusy(true);
-    const transcript = turns.map((t) => `${LABEL[t.speaker]} (${t.profileName}): ${t.text}`).join("\n\n");
+    const transcript = turns.map((t) => `${LABEL[t.modelo]} (${t.profileName}): ${t.texto}`).join("\n\n");
     try {
       for await (const piece of streamReply(
         provider,
@@ -827,5 +991,73 @@ function BrowserModeration({ question, turns }: { question: string; turns: Turn[
       {err && <p className={styles.errorText}>{err}</p>}
       {text && <p className={styles.stream}>{text}</p>}
     </details>
+  );
+}
+
+const SEATS: RobotWho[] = ["openai", "deepseek", "mistral"];
+
+/**
+ * Los tres avatares del debate, con su nombre siempre al lado: OpenAI, DeepSeek (moderadora, en el centro) y
+ * Mistral. El que tiene el turno visible se destaca con un borde, la etiqueta «Habla ahora» (texto, para que se
+ * entienda también con el movimiento reducido) y hace `play(turno.expresion)`; los demás vuelven al reposo.
+ */
+function Cast({
+  current,
+  waiting,
+  moderating,
+  profiles,
+  size,
+  reducedMotion,
+}: {
+  current: Step | undefined;
+  waiting: boolean;
+  moderating: boolean;
+  profiles: Record<Debater, string>;
+  size: number;
+  reducedMotion: boolean;
+}) {
+  return (
+    <ul className={styles.cast} aria-label="Participantes">
+      {SEATS.map((who) => {
+        const active = current?.modelo === who;
+        let expression: Expression = "idle";
+        let status = "";
+        if (active) {
+          expression = current.expresion;
+          status = "Habla ahora";
+        } else if (waiting && who === "openai") {
+          expression = "waiting-spin";
+          status = "Preparando su turno…";
+        } else if (moderating && who === "deepseek") {
+          expression = "waiting-wave";
+          status = "Preparando la conclusión…";
+        }
+        return (
+          <li
+            key={who}
+            className={`${styles.seat} ${styles[`seat_${who}`]} ${active ? styles.seatActive : ""}`}
+            aria-current={active ? "true" : undefined}
+          >
+            <RobotAvatar
+              who={who}
+              size={who === "deepseek" ? Math.round(size * 1.08) : size}
+              expression={expression}
+              playKey={active ? current.turn : undefined}
+              reducedMotion={reducedMotion}
+              className={styles.seatAvatar}
+            />
+            <span className={styles.seatName}>{LABEL[who]}</span>
+            {who === "deepseek" ? (
+              <span className={styles.moderatorBadge}>Moderadora</span>
+            ) : (
+              <span className={styles.seatRole}>{profiles[who]}</span>
+            )}
+            <span className={styles.seatStatus} aria-hidden={!status}>
+              {status ? (active ? <>▶ {status}</> : status) : " "}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

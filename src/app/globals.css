@@ -81,3 +81,50 @@ a {
   background: var(--amber);
   color: var(--navy);
 }
+
+/* ---------- Fondo: manchas de color difuminadas que se mueven despacio (como un vídeo en bucle con blur) ----------
+   Colores de la paleta, poco saturados y detrás de todo: las tarjetas neumórficas son opacas, así que el fondo solo
+   se ve en los márgenes y la vista va primero a la pregunta y al diálogo. Encima, una textura de puntos muy suave.
+   Con «reducir movimiento», queda quieto. */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: -20vmax;
+  z-index: -1;
+  pointer-events: none;
+}
+
+body::before {
+  background:
+    radial-gradient(closest-side, rgba(63, 136, 197, 0.32), transparent) 8% 18% / 46vmax 46vmax no-repeat,
+    radial-gradient(closest-side, rgba(19, 111, 99, 0.26), transparent) 88% 62% / 52vmax 52vmax no-repeat,
+    radial-gradient(closest-side, rgba(208, 0, 0, 0.16), transparent) 30% 92% / 40vmax 40vmax no-repeat,
+    radial-gradient(closest-side, rgba(255, 186, 8, 0.22), transparent) 78% 8% / 34vmax 34vmax no-repeat;
+  filter: blur(40px);
+  animation: fondo-deriva 38s ease-in-out infinite alternate;
+}
+
+body::after {
+  inset: 0;
+  background-image: radial-gradient(rgba(3, 43, 67, 0.045) 1px, transparent 1.2px);
+  background-size: 6px 6px;
+}
+
+@keyframes fondo-deriva {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translate3d(4vmax, -3vmax, 0) rotate(8deg) scale(1.06);
+  }
+  100% {
+    transform: translate3d(-3vmax, 4vmax, 0) rotate(-6deg) scale(1.02);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before {
+    animation: none;
+  }
+}

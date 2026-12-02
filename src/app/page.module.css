@@ -808,3 +808,254 @@ textarea.input {
     width: 100%;
   }
 }
+
+/* =========================================================================
+   Avatares (ampliación): reparto de los tres participantes, turno activo y expresión
+   ========================================================================= */
+.cast {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.seat {
+  --seat-color: var(--navy);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 8px 10px;
+  border-radius: 18px;
+  background: var(--neu);
+  box-shadow: var(--raised-sm);
+  border-bottom: 4px solid var(--seat-color);
+  text-align: center;
+  transition: box-shadow 0.2s;
+}
+
+/* Los que no hablan: solo el avatar se atenúa (el texto mantiene el contraste). */
+.seatAvatar {
+  transition: opacity 0.2s, filter 0.2s;
+}
+
+.seat:not(.seatActive) .seatAvatar {
+  opacity: 0.7;
+  filter: saturate(0.6);
+}
+
+.seat_openai {
+  --seat-color: #2a6aa3;
+}
+
+.seat_mistral {
+  --seat-color: var(--red);
+}
+
+.seat_deepseek {
+  --seat-color: var(--teal);
+}
+
+/* Quién habla: opaco, hundido y con un anillo de su color. Se ve también sin movimiento. */
+.seatActive {
+  box-shadow: var(--inset-sm), 0 0 0 3px var(--seat-color);
+}
+
+.seatName {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 700;
+  font-size: 1.02rem;
+  color: var(--seat-color);
+}
+
+.seatRole {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.moderatorBadge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--teal);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+
+.seatStatus {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--seat-color);
+  min-height: 1.25em;
+}
+
+.turn_deepseek .bubble {
+  border-left-color: var(--teal);
+}
+
+.speaker_deepseek {
+  color: var(--teal);
+}
+
+.dot_deepseek {
+  border-bottom-color: var(--teal);
+}
+
+.turnFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 12px;
+}
+
+.expressionTag {
+  font-size: 0.78rem;
+  color: var(--muted);
+  padding: 3px 10px;
+  border-radius: 999px;
+  box-shadow: var(--inset-sm);
+}
+
+.toConclusion {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 700;
+  color: var(--teal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.demoNote {
+  font-size: 0.85rem;
+  color: var(--navy);
+  margin-top: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: #fff3cf;
+  border-left: 4px solid var(--amber);
+}
+
+/* ---------- Indicativo de Tab y atajo junto al botón ---------- */
+.tabHint {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-top: -8px;
+}
+
+.kbd,
+.kbdStatic {
+  display: inline-block;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-weight: 700;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  color: var(--navy);
+  background: var(--neu);
+  border: 1px solid var(--border);
+  border-bottom-width: 3px;
+  border-radius: 7px;
+  padding: 2px 8px;
+  box-shadow: 2px 2px 4px var(--neu-dark), -2px -2px 4px var(--neu-light);
+}
+
+.kbd {
+  cursor: pointer;
+}
+
+.kbd:hover {
+  color: var(--focus);
+}
+
+.kbd:active {
+  box-shadow: var(--inset-sm);
+}
+
+.kbdStatic {
+  font-size: 0.75rem;
+  padding: 1px 6px;
+}
+
+/* El atajo va siempre a la izquierda del botón, en la misma línea (sin saltar debajo). */
+.startGroup {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+
+.shortcut {
+  font-size: 0.82rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.demoRow {
+  font-size: 0.92rem;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.linkButton {
+  font: inherit;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 700;
+  color: var(--focus);
+  background: none;
+  border: none;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.linkButton:disabled {
+  color: #66788a;
+  cursor: not-allowed;
+}
+
+/* En pantallas táctiles no hay Ctrl + Enter. */
+@media (pointer: coarse) {
+  .shortcut {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .cast {
+    gap: 8px;
+  }
+
+  .seat {
+    padding: 8px 4px;
+    border-radius: 14px;
+  }
+
+  .seatName {
+    font-size: 0.9rem;
+  }
+
+  .seatRole,
+  .seatStatus {
+    font-size: 0.72rem;
+  }
+
+  .moderatorBadge {
+    font-size: 0.64rem;
+    padding: 2px 6px;
+  }
+
+  .startGroup .primary {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seat,
+  .seatAvatar {
+    transition: none;
+  }
+}

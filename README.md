@@ -5,7 +5,9 @@ una pregunta con la personalidad que elige el usuario. Al terminar, el servidor 
 (`deepseek-r1:8b`) en local mediante **Ollama**, que actúa de moderadora y devuelve acuerdos, desacuerdos y una cuestión abierta.
 
 Next.js 16 (App Router) + TypeScript, sin dependencias de SDK: las tres integraciones son `fetch` desde el servidor.
-Los avatares de cada IA son el Web Component [BoopFace](https://github.com/CX-ArtLab/BoopFace).
+Los avatares de cada IA son el Web Component [BoopFace](https://github.com/CX-ArtLab/BoopFace): **cada modelo decide en cada turno
+la expresión de su avatar** (28 estados), y hay una **prueba de los 28 estados** sin llamar a ningún modelo:
+botón «Prueba de los 28 estados» bajo el formulario, o directamente https://debate-de-ia.vercel.app/#prueba-28.
 
 **Versión desplegada: https://debate-de-ia.vercel.app** · Resumen del trabajo y cómo retomarlo: [`memory.md`](memory.md)
 
@@ -104,13 +106,24 @@ a Ollama) y responde `moderation: null`; la síntesis la genera el navegador (ve
   "question": "…",
   "participants": { "openai": { "model": "gpt-4.1-mini", "profile": "analitica", "profileName": "Analítica" }, "mistral": { … } },
   "turns": [
-    { "turn": 1, "speaker": "openai",  "model": "gpt-4.1-mini",         "profile": "analitica", "profileName": "…", "text": "…", "durationMs": 2560 },
-    { "turn": 2, "speaker": "mistral", "model": "mistral-small-latest", "profile": "esceptica", "profileName": "…", "text": "…", "durationMs": 1499 }
+    { "turn": 1, "modelo": "openai",  "personalidad": "esceptica", "texto": "…", "expresion": "wary",
+      "model": "gpt-4.1-mini", "profileName": "Escéptica", "durationMs": 2561 },
+    { "turn": 2, "modelo": "mistral", "personalidad": "empatica",  "texto": "…", "expresion": "love",
+      "model": "mistral-small-latest", "profileName": "Empática", "durationMs": 1894 }
   ],
-  "moderation": { "speaker": "moderadora", "provider": "ollama", "model": "deepseek-r1:8b",
-                  "agreements": ["…"], "disagreements": ["…"], "openQuestion": "…", "durationMs": 21000 }
+  "moderation": { "speaker": "moderadora", "expresion": "ponder", "provider": "ollama", "model": "deepseek-r1:8b",
+                  "agreements": ["…"], "disagreements": ["…"], "openQuestion": "…", "durationMs": 30682 }
 }
 ```
+
+**Expresiones de los avatares.** Cada modelo genera `texto` y `expresion`; el servidor añade `modelo` y `personalidad`:
+- El prompt de cada personalidad (`src/lib/personalities.ts`, `expressionHint`) y el de la moderadora (`src/lib/moderation.ts`)
+  incluyen el catálogo de los 28 estados con cuándo usar cada uno (`src/lib/expressions.ts`).
+- OpenAI responde con un esquema JSON estricto (`response_format: json_schema`, con la lista de expresiones); Mistral, en modo JSON;
+  DeepSeek, con el `format` de Ollama (el esquema de la síntesis lleva `expresion` con la misma lista).
+- **El servidor valida siempre** (`parseIntervention` y `validExpression`): si `expresion` falta o no está en el catálogo,
+  conserva el texto y usa `idle`; el valor recibido queda en `expresionRecibida` y en el registro. Si la respuesta no fuera JSON,
+  se usa como texto con `idle`.
 
 **Errores** — siempre `{ requestId, error: { code, failedPart, stage?, message, details? }, partialTurns? }`:
 
@@ -135,8 +148,8 @@ JSON por línea, a medida que el debate avanza. Así la interfaz muestra cada in
 
 ```
 {"type":"start","requestId":"…","question":"…","participants":{…},"totalTurns":4}
-{"type":"turn","turn":{ "turn":1, "speaker":"openai", … }}
-{"type":"turn","turn":{ "turn":2, "speaker":"mistral", … }}
+{"type":"turn","turn":{ "turn":1, "modelo":"openai", "texto":"…", "expresion":"wary", … }}
+{"type":"turn","turn":{ "turn":2, "modelo":"mistral", "texto":"…", "expresion":"love", … }}
 …
 {"type":"moderating"}
 {"type":"result","result":{ …la misma respuesta 200 de arriba… }}
@@ -159,7 +172,8 @@ El navegador nunca envía el texto del prompt: no puede inyectar instrucciones p
 ## Interfaz
 
 - **Configuración** (panel en relieve): pregunta, dos selectores independientes de personalidad (OpenAI y Mistral) que muestran
-  la descripción breve de la elegida, y número de rondas. Cada robot BoopFace cambia de aspecto según su personalidad.
+  la descripción breve de la elegida, y número de rondas. Debajo de la pregunta, una tecla **«Tab ↹»** indica que Tab escribe la
+  pregunta sugerida (también se puede pulsar, para el móvil), y el atajo **Ctrl + Enter** se indica junto al botón «Iniciar debate».
 - **Validación en el navegador**: una pregunta vacía o con solo espacios **no genera ninguna petición**; se marca el campo y se explica.
 - **Espera y reintento**: el botón se desactiva y muestra «Generando debate…» mientras se genera; las intervenciones aparecen
   una a una antes de la síntesis. Si hay un error, el botón **Reintentar** repite la petición conservando la pregunta y las personalidades.
@@ -172,10 +186,27 @@ El navegador nunca envía el texto del prompt: no puede inyectar instrucciones p
   y Pausar retoma desde la misma palabra. **Cada bot tiene su propia voz y su tono** (en Windows: OpenAI → Pablo, Mistral → Helena,
   DeepSeek → Laura), y el nombre de la voz se ve en su tarjeta y en cada intervención. «Escuchar la síntesis» la lee con la voz de
   DeepSeek. «Leer en voz alta» quita la voz, y entonces se avanza por tiempo. Lógica en `src/app/useNarrator.ts`.
-- **Síntesis** de la moderadora, destacada en verde azulado: acuerdos, desacuerdos y cuestión abierta.
+- **Avatares** (BoopFace, build completa con *skins* y vista 3D). Un estilo común (la serie de *skins* «Gemas») y una identidad
+  por modelo: **OpenAI** zafiro azul, cabeza redondeada; **Mistral** rubí rojo, cabeza casi cuadrada y ojos de corte recto;
+  **DeepSeek** jade verde, cabeza muy redonda y sin antena, con la etiqueta **«Moderadora»**. Los tres están siempre a la vista
+  con su nombre; el que tiene el turno visible se destaca (anillo de su color y el texto **«▶ Habla ahora»**) y hace
+  `avatar.play(turno.expresion)` al mostrarse el turno, también con Anterior/Siguiente, la línea de turnos o Reproducir.
+  Cada intervención indica la expresión elegida y avisa si el modelo envió una no válida.
+- **La conclusión de DeepSeek es el último paso del debate** («C» en la línea de turnos, filtro «DeepSeek»): su avatar hace la
+  expresión que eligió y hay un enlace a la **síntesis**, destacada en verde azulado justo debajo: acuerdos, desacuerdos y cuestión abierta.
+- **Prueba de los 28 estados** (`src/app/demoDebate.ts`): 28 turnos escritos a mano, uno por expresión, repartidos entre los tres
+  avatares. Se cargan en el mismo estado que un debate real, así que usan la misma navegación, reproducción, voz y `play()`. No llama a ningún modelo.
+- **Fondo**: manchas de la paleta muy difuminadas que se desplazan despacio (como un vídeo en bucle con desenfoque) y una textura de
+  puntos suave. Las tarjetas son opacas, así que la vista va primero a la pregunta y al diálogo. Con movimiento reducido el fondo queda quieto.
+- **Movimiento reducido**: los avatares reciben `motion="reduce"` (no mueven la cabeza) y el texto «Habla ahora» y el nombre siguen
+  indicando quién habla. **Pantalla estrecha**: los tres avatares se reducen (56 px) y caben en una fila.
 - **Diseño neumórfico**: superficies de tonos próximos con sombras suaves (relieve = activo, hundido = seleccionado, plano y gris =
   desactivado), foco de teclado visible (anillo azul), colores por participante (azul OpenAI, rojo Mistral, verde DeepSeek),
   adaptado a pantallas estrechas y a `prefers-reduced-motion`. Se puede completar un debate solo con el teclado.
+
+**Por qué BoopFace se sirve desde `public/vendor/boopface`:** la build completa carga sus *skins* con
+`import(new URL(…, import.meta.url))`, que Turbopack no sabe empaquetar. `scripts/copiar-boopface.mjs` (se ejecuta solo antes de
+`npm run dev` y `npm run build`, también en Vercel) copia el paquete a `public/vendor/`, y el navegador lo importa como módulo nativo.
 
 ## Claves y seguridad
 
@@ -194,7 +225,8 @@ powershell -ExecutionPolicy Bypass -File pruebas\ejecutar.ps1
 
 Guarda las respuestas en `pruebas/resultados/` (0613) y `pruebas/resultados-ampliacion/` (comparación de personalidades) y muestra el
 final de `logs/servidor.log`. La interfaz se prueba solo con el teclado con `node pruebas/interfaz-teclado.mjs <carpeta>`, y la lectura en voz alta
-(sin sonido y sin llamar a los modelos) con `node pruebas/voz-simulada.mjs <carpeta>`.
+(sin sonido y sin llamar a los modelos) con `node pruebas/voz-simulada.mjs <carpeta>`. Los avatares y los 28 estados, con
+`node pruebas/avatares-28.mjs <carpeta> [url]`, y la validación de expresiones, con `node pruebas/expresiones.test.mts`.
 Detalle en [`pruebas/README.md`](pruebas/README.md).
 
 ---
@@ -243,7 +275,9 @@ En el navegador, `localhost` **sí** es el ordenador de quien usa la web. `src/l
   (un objeto JSON por línea). Si no puede conectar, lanza un error que dice qué revisar.
 - `"openai"` → pasa por `/api/openai` (servidor), porque la API key no puede ir al navegador.
 
-En la interfaz, el panel desplegable **«Modo navegador (para Vercel)»** genera la síntesis con esta función.
+En la interfaz, el panel desplegable **«Modo navegador: generar la síntesis en streaming desde este navegador»** (debajo de la
+síntesis) usa esta función. Además, desde el respaldo, si el servidor no llega a Ollama la síntesis principal también se pide desde
+el navegador al Ollama de quien usa la web (`checkBrowserOllama` y `moderateInBrowser`, en el mismo módulo; ver «Cómo revisarlo»).
 
 ### Configurar Ollama para aceptar peticiones de tu web (CORS)
 

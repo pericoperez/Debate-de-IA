@@ -1,98 +1,113 @@
 "use client";
 
-// Avatar de cada IA con el Web Component <boop-face> (paquete boopface, versión "lite" sin skins).
+// Avatar de cada IA con el Web Component <boop-face> (paquete boopface, build completa con skins y 3D).
 // El paquete usa window/document al cargarse, así que se importa solo en el navegador.
-// Si se indica `personality`, el robot cambia de aspecto y de expresiones (ver robotLooks.ts).
+//
+// Identidad por modelo (estilo común: la serie de skins «Gemas», vista 3D y el mismo tamaño):
+//   OpenAI   → zafiro (azul), cabeza redondeada, ojos redondos, con antena.
+//   Mistral  → rubí (rojo), cabeza casi cuadrada, ojos de corte recto, con antena.
+//   DeepSeek → jade (verde), cabeza muy redonda, sin antena: la moderadora.
+//
+// Expresión: el componente hace `avatar.play(expression)` cada vez que cambia `playKey`
+// (al mostrar un turno, también al volver a él con Anterior/Siguiente).
 import { useEffect, useRef } from "react";
-import type { BoopFace } from "boopface";
-import type { PersonalityId } from "@/lib/personalities";
-import { ROBOT_LOOKS } from "./robotLooks";
+import type { BoopFace, BoopFaceSkin } from "boopface";
+import { EXPRESSION_LABEL, type Expression } from "@/lib/expressions";
 
 export type RobotWho = "openai" | "mistral" | "deepseek";
-export type RobotMood = "idle" | "waiting" | "success" | "failure";
 
-const COLOR: Record<RobotWho, string> = {
-  openai: "#3f88c5",
-  mistral: "#d00000",
-  deepseek: "#136f63",
+interface Identity {
+  name: string;
+  skin: BoopFaceSkin;
+  /** Color de respaldo mientras se descarga la skin. */
+  color: string;
+  /** 0 = cuadrada, 100 = muy redonda. */
+  roundness: number;
+  sharpEyes: boolean;
+  antenna: boolean;
+}
+
+export const IDENTITY: Record<RobotWho, Identity> = {
+  openai: { name: "OpenAI", skin: "1006", color: "#2a6fd6", roundness: 55, sharpEyes: false, antenna: true },
+  mistral: { name: "Mistral", skin: "1005", color: "#d0243f", roundness: 12, sharpEyes: true, antenna: true },
+  deepseek: { name: "DeepSeek", skin: "1003", color: "#2f6d5b", roundness: 95, sharpEyes: false, antenna: false },
 };
 
-const NAME: Record<RobotWho, string> = { openai: "OpenAI", mistral: "Mistral", deepseek: "DeepSeek" };
-
-/** Cada cuánto repite su expresión característica mientras está en reposo (si `loop`). */
-const LOOP_MS = 6500;
-
+// La build completa se sirve como archivos estáticos (scripts/copiar-boopface.mjs): sus skins se cargan con
+// `import(new URL(..., import.meta.url))`, que Turbopack no empaqueta. webpackIgnore: el navegador la importa tal cual.
+const BOOPFACE_URL = "/vendor/boopface/boopface.js";
 let loader: Promise<unknown> | null = null;
-const loadBoopFace = () => (loader ??= import("boopface/lite").then(() => customElements.whenDefined("boop-face")));
+const loadBoopFace = () =>
+  (loader ??= import(/* webpackIgnore: true */ BOOPFACE_URL).then(() => customElements.whenDefined("boop-face")));
+
+/** Reproduce una expresión desde el reposo. «wake» necesita estar dormido antes para verse. */
+function playExpression(face: BoopFace, expression: Expression): () => void {
+  face.reset();
+  if (expression === "idle") return () => {};
+  if (expression === "wake") {
+    void face.play("sleep");
+    const t = setTimeout(() => void face.play("wake"), 900);
+    return () => clearTimeout(t);
+  }
+  void face.play(expression);
+  return () => {};
+}
 
 export default function RobotAvatar({
   who,
-  personality,
   size = 44,
-  mood = "idle",
-  loop = false,
+  expression = "idle",
+  playKey,
+  reducedMotion = false,
   className,
 }: {
   who: RobotWho;
-  personality?: PersonalityId;
   size?: number;
-  mood?: RobotMood;
-  /** Repetir de vez en cuando las expresiones de la personalidad (en reposo). */
-  loop?: boolean;
+  /** Expresión que se reproduce (una de las 28 del catálogo). */
+  expression?: Expression;
+  /** Cambia para volver a reproducir la expresión (p. ej. el número de turno). */
+  playKey?: string | number;
+  reducedMotion?: boolean;
   className?: string;
 }) {
   const ref = useRef<BoopFace>(null);
-  const look = personality ? ROBOT_LOOKS[personality] : undefined;
+  const id = IDENTITY[who];
 
   useEffect(() => {
     let cancelled = false;
-    let first: ReturnType<typeof setTimeout> | undefined;
-    let repeat: ReturnType<typeof setInterval> | undefined;
-
+    let cleanup = () => {};
     loadBoopFace().then(() => {
       const face = ref.current;
       if (cancelled || !face) return;
-      face.setHeadRoundness(look?.roundness ?? 50);
-
-      if (mood === "waiting") return void face.startWaiting();
-      if (mood === "success") return void face.play("success");
-      if (mood === "failure") return void face.play("failure");
-
-      face.reset();
-      if (!look) return;
-      // Expresión característica al aparecer o al cambiar de personalidad y, si se pide,
-      // la va repitiendo alternando sus expresiones.
-      let i = 0;
-      const playNext = () => void face.play(look.expressions[i++ % look.expressions.length]);
-      first = setTimeout(playNext, 300);
-      if (loop) repeat = setInterval(playNext, LOOP_MS);
+      // «view» se pone con el método: React 19 asignaría el atributo como propiedad y en BoopFace solo tiene getter.
+      if (face.view !== "3d") face.setView("3d");
+      face.setHeadRoundness(id.roundness);
+      cleanup = playExpression(face, expression);
     });
-
     return () => {
       cancelled = true;
-      clearTimeout(first);
-      clearInterval(repeat);
+      cleanup();
     };
-  }, [mood, look, loop]);
+  }, [expression, playKey, id.roundness]);
 
   return (
     <span
       className={className}
       role="img"
-      aria-label={`Avatar de ${NAME[who]}${personality ? ` (${personality})` : ""}`}
+      aria-label={`Avatar de ${id.name}${expression !== "idle" ? `: ${EXPRESSION_LABEL[expression].toLowerCase()}` : ""}`}
       style={{ width: size, height: size, flex: "none", display: "inline-block" }}
     >
-      {/* key: al cambiar de personalidad se vuelve a crear, porque eye-style y antenna se leen al montarse. */}
       <boop-face
-        key={personality ?? "neutral"}
         ref={ref}
         size={size}
-        color={COLOR[who]}
-        eye-color={look?.eyeColor ?? "#ffffff"}
-        eye-style={look?.sharpEyes ? "sharp" : undefined}
-        antenna={look && !look.antenna ? "false" : undefined}
-        idle-gaze={look && !look.idleGaze ? "false" : undefined}
+        skin={id.skin}
+        color={id.color}
+        eye-style={id.sharpEyes ? "sharp" : undefined}
+        antenna={id.antenna ? undefined : "false"}
+        motion={reducedMotion ? "reduce" : "auto"}
+        idle-gaze="true"
         auto-sleep="0"
+        wake-on="manual"
         petting="false"
       />
     </span>

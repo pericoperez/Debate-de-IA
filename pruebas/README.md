@@ -195,3 +195,25 @@ Antes se probó una vez con la voz real de Windows:
 - Pausar dejó el resaltado quieto y, al reanudar, siguió desde la misma palabra;
 - Siguiente, durante la lectura, pasó a leer el turno 2.
 
+### Avatares y expresiones (actividad de avatares, 2 de diciembre de 2026)
+
+1. **Validación de `expresion`** (`node pruebas/expresiones.test.mts`, sin red): **9 de 9**. El catálogo tiene 28; una expresión válida se
+   conserva; si falta, si es desconocida (`"happy"`) o tiene mayúsculas (`"Wary"`), se usa `idle` y se conserva el texto; se acepta
+   el JSON dentro de un bloque ```json; una respuesta sin JSON se usa como texto con `idle`; lo mismo para la moderadora.
+2. **Debate real de 1 ronda** (`resultados-avatares/debate-real-1-ronda.json`): «¿Deberían los institutos prohibir el móvil durante el
+   recreo?», OpenAI `esceptica` y Mistral `empatica`. **200 en 35 s**: OpenAI eligió `wary` (duda y pide datos), Mistral `love` (habla
+   de una alumna que se siente excluida) y DeepSeek `ponder` (quedan dudas). El primer intento dio 504: la moderación superó los 180 s
+   (ya había pasado en la ampliación); llamando a Ollama directamente con el mismo prompt tardó 31 s. Desde entonces DeepSeek tiene
+   un tope de 1500 tokens (`num_predict`; una síntesis normal ocupa unos 570), para que una generación desbocada falle rápido.
+3. **Prueba de los 28 estados en Chrome** (`node pruebas/avatares-28.mjs <carpeta> [url]`, sin voz y sin llamar a los modelos):
+   **23 de 23**. Recorre los 28 turnos con → y en cada uno comprueba que el avatar activo es el del modelo del turno, que muestra
+   «Habla ahora» y que se llamó a `play(turno.expresion)` **en ese avatar** (se intercepta `BoopFace.prototype.play`; `idle` es
+   `reset()` y `wake` duerme y despierta). También: ← repite la expresión del turno anterior, clic en la línea de turnos, filtro
+   DeepSeek (9 turnos), Reproducir (avanza y hace `play()`), 0 peticiones a `/api/debate`, 375 px sin desbordamiento y avatares de
+   56 px, movimiento reducido (`motion="reduce"`, fondo quieto y el texto sigue indicando quién habla), y el indicativo de Tab y el
+   atajo Ctrl + Enter junto al botón.
+4. **Lectura en voz alta** (`voz-simulada.mjs`, ahora con el debate real del punto 2): **9 de 9**. Lee los 2 turnos y la conclusión
+   como último paso, la conclusión con la voz de DeepSeek.
+5. **`interfaz-teclado.mjs`** no se ha repetido porque lanza un debate real de 2 rondas; las etiquetas y botones que usa no han cambiado.
+6. `tsc`, `eslint` y `npm run build`: sin errores.
+

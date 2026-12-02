@@ -54,8 +54,9 @@ async function tabTo(pred, back = false, max = 40) {
   throw new Error("No se llegó con Tab al elemento buscado");
 }
 
-// Simula /api/debate (NDJSON) con un debate guardado: no llama a ningún modelo.
-const saved = JSON.parse(fs.readFileSync(new URL("./resultados-ampliacion/4b-mistral-empatica.json", import.meta.url), "utf8"));
+// Simula /api/debate (NDJSON) con un debate guardado: no llama a ningún modelo. Es un debate real de 1 ronda con el
+// formato de los avatares (modelo, personalidad, texto, expresion) y la expresión de la moderadora.
+const saved = JSON.parse(fs.readFileSync(new URL("./resultados-avatares/debate-real-1-ronda.json", import.meta.url), "utf8"));
 await send("Page.addScriptToEvaluateOnNewDocument", { source: `
   window.__saved = ${JSON.stringify(saved)};
   window.__utts = [];
@@ -117,13 +118,14 @@ for (let i = 0; i < 200; i++) {
   if (st[1] === "false") break;
 }
 console.log("     secuencia:", seq.join(" -> "));
-check("Lee los 4 turnos seguidos y se detiene en el último", seq.join("|") === "Turno 1 de 4|Turno 2 de 4|Turno 3 de 4|Turno 4 de 4");
+check("Lee los 2 turnos y la conclusión de la moderadora seguidos y se detiene al final", seq.join("|") === "Turno 1 de 3|Turno 2 de 3|Turno 3 de 3");
 check("Resalta palabras en las intervenciones", sawMark);
 const utts = await ev("window.__utts");
-const intros = utts.filter((u) => /^(OpenAI|Mistral), /.test(u.text)).map((u) => `${u.text.split(",")[0]}=${u.voice} (tono ${u.pitch})`);
+const intros = utts.filter((u) => /^(OpenAI|Mistral|DeepSeek), /.test(u.text)).map((u) => `${u.text.split(",")[0]}=${u.voice} (tono ${u.pitch})`);
 console.log("     presentaciones:", intros.join(" | "));
 const byBot = (b) => new Set(utts.filter((u) => u.text.startsWith(b + ",")).map((u) => u.voice + u.pitch));
 check("OpenAI y Mistral hablan con voces distintas y siempre la misma", byBot("OpenAI").size === 1 && byBot("Mistral").size === 1 && [...byBot("OpenAI")][0] !== [...byBot("Mistral")][0]);
+check("La conclusión (último paso) se lee con la voz de DeepSeek", byBot("DeepSeek").size === 1 && ![...byBot("DeepSeek")].some((v) => byBot("OpenAI").has(v) || byBot("Mistral").has(v)));
 
 // Escuchar la síntesis
 await ev(`window.__utts.length = 0`);

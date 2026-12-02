@@ -60,7 +60,11 @@ El proyecto de 0612 no estaba en este ordenador, así que se creó desde cero.
 | `src/lib/server/providers.ts` | Llamadas HTTP a OpenAI, Mistral y Ollama, con su tiempo de espera, el token y los errores |
 | `src/lib/server/log.ts` | Registro |
 | `src/app/DebateApp.tsx`, `page.module.css`, `globals.css` | Interfaz |
-| `src/app/RobotAvatar.tsx`, `src/app/robotLooks.ts` | Robots BoopFace y su aspecto según la personalidad |
+| `src/app/RobotAvatar.tsx` | Avatar BoopFace: identidad por modelo (`IDENTITY`) y `play(expresion)` cuando cambia `playKey` |
+| `src/lib/expressions.ts` | Catálogo de las 28 expresiones, guía para los prompts y validación (`parseIntervention`, `validExpression`) |
+| `src/app/demoDebate.ts` | Prueba de los 28 estados (28 turnos escritos a mano) |
+| `src/app/useMedia.ts` | Movimiento reducido y pantalla estrecha |
+| `scripts/copiar-boopface.mjs` | Copia BoopFace a `public/vendor/boopface` antes de `dev` y `build` |
 | `tunel/ollama-proxy.mjs`, `tunel/iniciar.ps1` | Proxy con token y script para levantar el túnel |
 | `pruebas/` | Peticiones de prueba, `ejecutar.ps1` y resultados |
 
@@ -88,6 +92,52 @@ Qué se hizo (todo en `D:\Jaume\mesa-debate-ia`):
 | Documentación | README (perfiles, NDJSON, interfaz), `pruebas/README.md` y este archivo | |
 
 Resultados: ver la sección 6. Estado: **revisado por el usuario, subido a GitHub y desplegado en Vercel (2 de diciembre de 2026)**. El despliegue lo lanzó el propio push (ver sección 5).
+
+## 2c. Actividad de avatares animados (BoopFace), en curso desde el 2 de diciembre de 2026
+
+Enunciado (resumen; parte de 0612/0613 y de la ampliación, y la tarjeta de chat sigue siendo lo principal):
+1. **Un avatar BoopFace por modelo** (OpenAI, Mistral y DeepSeek). Cada uno con identidad propia por color, forma o acabado, pero
+   con un estilo común. Nombre junto al avatar, y la etiqueta **«Moderadora»** en DeepSeek. Al recorrer el diálogo debe quedar claro de quién es el turno.
+2. **Expresiones decididas por el modelo:**
+   - Se amplían los prompts (personalidades y moderadora): cada modelo devuelve `texto` y un campo `expresion` del catálogo.
+   - El servidor valida `expresion`: si falta o no está en el catálogo, conserva el texto y usa `idle`. Además identifica qué modelo generó cada turno.
+   - El cliente ejecuta `avatar.play(turno.expresion)` en el avatar de ese modelo al mostrar el turno, también al avanzar y retroceder.
+   - Turno de ejemplo: `{ "modelo": "mistral", "personalidad": "esceptica", "texto": "…", "expresion": "wary" }`.
+3. **Los 28 estados**, obligatorios en los tres avatares: idle, bored, waiting-spin, waiting-wrap, waiting-wave, input, affirm, success,
+   failure, wary, inspect, observe, think, ponder, bow, angry, refuse, shake, surprise, love, wink, smug, bounce, smug-bounce, dizzy,
+   random, sleep, wake. Hace falta un **modo de prueba o debate de ejemplo con un turno por expresión**, con la misma lógica de
+   reproducción que el debate real.
+4. **Fondo** coherente con el neumorfismo (color, degradado, textura o, mejor, «vídeo en loop con desenfoque»). La mirada debe ir
+   primero a la pregunta y al diálogo, y la conclusión de DeepSeek debe encontrarse fácilmente. Hay que revisarlo en escritorio y en
+   pantalla estrecha. Con movimiento reducido, el nombre o la etiqueta del turno activo debe seguir indicando quién habla.
+
+**Entrega:** solo el link de Vercel. Desde él debe poder iniciarse un debate real con los tres modelos y abrirse la prueba de los 28 estados.
+
+**Decisiones:**
+- Se usa la versión completa de BoopFace (con *skins*) en vista 3D. Los tres avatares usan la misma serie, «Gemas», para el estilo común. OpenAI es Zafiro 1006 (azul, cabeza redondeada, ojos redondos, con antena), Mistral es Rubí 1005 (rojo, casi cuadrada, ojos de corte recto, con antena) y DeepSeek es Jade 1003 (verde, muy redonda, sin antena, algo más grande y en el centro, con la etiqueta «Moderadora»).
+- **La identidad visual pasa a ser del modelo, no de la personalidad.** Se sustituye el aspecto por personalidad de `robotLooks.ts`, porque el enunciado pide que cada modelo se reconozca, y la expresión ahora la decide el modelo en cada turno.
+
+**Cómo está hecho:**
+- **Contrato:** cada turno es `{ turn, modelo, personalidad, texto, expresion, expresionRecibida?, model, profileName, durationMs }` y la
+  síntesis lleva `expresion`. Antes los campos eran `speaker`, `profile` y `text`.
+- **Prompts:** a cada personalidad se le añade el formato JSON `{texto, expresion}`, el catálogo de las 28 expresiones con cuándo usar
+  cada una y su `expressionHint` (p. ej. la escéptica: `wary` al dudar, `affirm` solo si la convencen con pruebas). La moderadora elige
+  la suya según cómo fue el debate. En el historial, los turnos propios se devuelven al modelo en el mismo JSON.
+- **Salida estructurada:** OpenAI con `json_schema` estricto (enum de expresiones), Mistral con `json_object`, DeepSeek con `format`.
+  El servidor valida siempre y usa `idle` si falta o no es válida (queda `expresionRecibida` y una línea en el registro).
+- **Cliente:** reparto de tres asientos (OpenAI, DeepSeek en el centro, Mistral) en el escenario. El activo: anillo de su color, «▶ Habla
+  ahora» y `play(turno.expresion)`; los demás en reposo con el avatar atenuado. La conclusión de DeepSeek es el último paso navegable
+  («C»), con enlace a la síntesis. Filtro nuevo «DeepSeek». Cada turno muestra «Expresión: Recelo (wary)».
+- **Prueba de los 28 estados:** botón bajo el formulario y enlace `/#prueba-28`. Carga 28 turnos en el mismo estado `turns` que un
+  debate real (misma navegación, reproducción, voz y `play()`), sin llamar a ningún modelo.
+- **Fondo:** manchas de la paleta muy difuminadas que se mueven despacio (38 s, como un vídeo en bucle con desenfoque) y una textura
+  de puntos suave, detrás de las tarjetas opacas. Quieto con movimiento reducido.
+- **Indicativo del Tab** (petición del usuario durante esta actividad): donde antes estaba el texto de ayuda, una tecla «Tab ↹»
+  (pulsable, para el móvil) con «para escribir la pregunta sugerida»; el atajo «Ctrl + Enter desde la pregunta» pasa junto al botón
+  «Iniciar debate» (se oculta en pantallas táctiles).
+
+Estado: **revisado por el usuario y subido a GitHub con su orden (2 de diciembre de 2026).** No se sube a GitHub (que también publica en Vercel) hasta
+que dé la orden. Después del push hay que comprobar que Vercel despliega (el `prebuild` copia BoopFace) y probar el link.
 
 ## 3. Entorno instalado en este PC
 
@@ -218,6 +268,17 @@ Los resultados de 0613 en `pruebas/resultados/` se obtuvieron con el catálogo a
 | Interfaz solo con teclado (`pruebas/interfaz-teclado.mjs`, Chrome headless) | 16 de 16 comprobaciones correctas: pregunta con solo espacios sin petición, selectores, botón desactivado, turnos antes de la síntesis, navegación, filtro, foco conservado, Reproducir/Pausar y 375 px sin desbordamiento. Capturas en `pruebas/capturas-ampliacion/` |
 | `tsc`, `eslint` y `npm run build` | Sin errores |
 
+### Pruebas de los avatares (en local, 2 de diciembre de 2026)
+
+| Prueba | Resultado |
+|---|---|
+| `node pruebas/expresiones.test.mts` (validación de `expresion`, sin red) | 9 de 9 |
+| Debate real de 1 ronda (OpenAI `esceptica`, Mistral `empatica`) | 200 en 35 s: `wary`, `love` y la moderadora `ponder`. El primer intento dio 504 (moderación > 180 s); ver sección 8 |
+| `node pruebas/avatares-28.mjs` (Chrome headless, sin voz ni modelos) | 23 de 23: los 28 turnos con el avatar correcto, «Habla ahora» y `play(expresion)` en ese avatar; ←, línea de turnos, filtro DeepSeek, Reproducir, 375 px, movimiento reducido, indicativo de Tab |
+| `node pruebas/voz-simulada.mjs` (con el debate real nuevo) | 9 de 9: lee los 2 turnos y la conclusión (con la voz de DeepSeek) |
+| `tsc`, `eslint`, `npm run build` | Sin errores |
+| `interfaz-teclado.mjs` | No repetida: lanza un debate real de 2 rondas |
+
 ## 7. Diseño de la interfaz (decisiones del usuario)
 
 1. La pregunta aparece **vacía**, con una sugerencia como *placeholder*. Con el campo vacío, **Tab escribe la sugerencia** (el foco se queda en el campo); con texto, Tab pasa al siguiente control como siempre.
@@ -266,6 +327,14 @@ Los resultados de 0613 en `pruebas/resultados/` se obtuvieron con el catálogo a
   - El otro debate real (`e6517273`, 1 ronda) sí era intencionado: era la prueba del respaldo.
 - **Voz: las pruebas con voz real suenan por los altavoces** (Chrome usa las voces de Windows aunque vaya con `--mute-audio`). Por eso la prueba guardada usa una voz simulada.
 - **Ampliación: los modelos a veces escriben `*cursiva*`.** Ahora se muestra como énfasis en lugar de con asteriscos.
+- **Avatares: Turbopack no empaqueta la build completa de BoopFace** (sus *skins* se cargan con `import(new URL(…, import.meta.url))`;
+  la página daba 500 «Module not found»). Se sirve como archivos estáticos: `scripts/copiar-boopface.mjs` la copia a `public/vendor/boopface`
+  (`predev` y `prebuild`; la carpeta está en `.gitignore`) y se importa con `import(/* webpackIgnore: true */ url)`.
+- **Avatares: «Cannot set property view … which has only a getter».** React 19 asigna los atributos de un Web Component ya definido
+  como propiedades, y en BoopFace `view` solo tiene *getter*. Se pone con `setView("3d")` desde el efecto.
+- **Avatares: la moderación volvió a pasar de 180 s una vez.** Con el mismo prompt, llamando a Ollama directamente, tardó 31 s, y al
+  repetir el debate, 35 s. Se añadió `num_predict: 1500` en las dos llamadas a DeepSeek (servidor y navegador): si se desboca, falla rápido.
+- **Pruebas: `useNarrator` fallaba si `speechSynthesis` existía pero valía `undefined`** (la simulación de la prueba). Ahora comprueba el valor.
 
 ## 9. Pendiente o recomendado
 
@@ -278,6 +347,7 @@ Los resultados de 0613 en `pruebas/resultados/` se obtuvieron con el catálogo a
   - desplegar en Vercel con `tunel\iniciar.ps1` o con `npx vercel deploy --prod --yes`.
 
   Las variables de Vercel ya están configuradas (`OPENAI_API_KEY`, `MISTRAL_API_KEY`, `OLLAMA_URL`, `OLLAMA_PROXY_TOKEN`). Hay que comprobar que `OLLAMA_URL` es la del túnel actual.
+- [ ] **Actividad de avatares: revisión del usuario.** Después, con su orden: commit, push, comprobar el despliegue de Vercel (`npx vercel ls`) y probar en el link un debate real y `/#prueba-28`.
 - [ ] Opcional: un túnel con nombre fijo (requiere una cuenta de Cloudflare y un dominio), para no tener que actualizar `OLLAMA_URL` en cada reinicio.
 
 ## 10. Historial de commits
@@ -298,7 +368,8 @@ Los resultados de 0613 en `pruebas/resultados/` se obtuvieron con el catálogo a
 | `3937b0a` | `memory.md`: registra el push y que Vercel despliega solo desde GitHub |
 | `37ab57b` | Respaldo: si este equipo está apagado, la síntesis la genera el navegador con el Ollama de quien revisa; sección «Cómo revisarlo» en el README |
 | `5c60d93` | `memory.md`: prueba del respaldo en Vercel, permiso de red local de Chrome, despliegue manual y límite de gasto |
-| *(este commit)* | `memory.md`: instrucciones completas para volver a ponerlo en marcha tras reiniciar el PC |
+| `aebd4fb` | `memory.md`: instrucciones completas para volver a ponerlo en marcha tras reiniciar el PC |
+| *(este commit)* | Actividad de avatares: expresiones decididas por el modelo (validadas), avatares BoopFace por modelo con «Habla ahora» y `play(expresion)`, prueba de los 28 estados, fondo animado, indicativo de Tab y Ctrl + Enter junto al botón. Revisado por el usuario y subido con su orden |
 
 ## 11. Registro de cambios
 
@@ -331,3 +402,15 @@ Cada cambio se apunta aquí (ver la regla al principio) con la fecha, qué se ca
 | 2026-12-02 | Prueba del respaldo en Vercel: con el proxy parado, debate de 1 ronda y síntesis en el navegador con el Ollama de este equipo (33 s). Después, proxy arrancado de nuevo y Vercel con `reachable: true` | — | Orden del usuario: comprobar que funciona sin este equipo |
 | 2026-12-02 | **Estado de este PC tras la prueba:** Ollama queda en marcha como `ollama serve` (ventana minimizada) con `OLLAMA_ORIGINS=https://debate-de-ia.vercel.app`, solo para ese proceso; no se cambió la configuración del sistema. Se cerró la app de la bandeja de Ollama; se puede volver a abrir sin problema | — | Necesario para la prueba |
 | 2026-12-02 | Instrucciones completas para volver a ponerlo en marcha tras reiniciar el PC: comprobaciones previas (`git status` limpio, porque el script publica la carpeta), qué hace el script, cómo saber que ha funcionado, tabla de errores y evitar la suspensión. Aviso al principio del archivo | `memory.md` | Petición del usuario |
+| 2026-12-02 | Nuevas instrucciones: avatares animados con BoopFace, expresiones decididas por el modelo, los 28 estados y un fondo. Resumen y decisiones en la sección 2c | `memory.md` | Nueva actividad |
+| 2026-12-02 | Expresiones decididas por el modelo: catálogo de 28 y validación (`idle` si falta o no es válida); el turno pasa a `modelo`, `personalidad`, `texto`, `expresion`; la síntesis lleva `expresion`; prompts ampliados con el catálogo y una guía por personalidad; salida JSON en OpenAI (esquema estricto), Mistral (modo JSON) y DeepSeek (`format`) | `src/lib/expressions.ts` (nuevo), `debate-types.ts`, `personalities.ts`, `moderation.ts`, `server/debate.ts`, `server/providers.ts`, `tsconfig.json` | Actividad de avatares |
+| 2026-12-02 | Avatares: build completa de BoopFace con *skins* «Gemas» y vista 3D, identidad por modelo, reparto de tres asientos con «Habla ahora» y `play(turno.expresion)`, conclusión como último paso, filtro DeepSeek, expresión visible en cada turno. Se elimina `robotLooks.ts` | `RobotAvatar.tsx`, `DebateApp.tsx`, `page.module.css`, `useMedia.ts` (nuevo), `types/boopface.d.ts`, `robotLooks.ts` (borrado) | Actividad de avatares |
+| 2026-12-02 | Prueba de los 28 estados (botón y `/#prueba-28`), con la misma lógica que un debate real | `src/app/demoDebate.ts` (nuevo), `DebateApp.tsx` | Actividad de avatares |
+| 2026-12-02 | Fondo animado y difuminado con textura de puntos, quieto con movimiento reducido | `globals.css` | Actividad de avatares |
+| 2026-12-02 | Indicativo de que Tab escribe la sugerencia (tecla «Tab ↹» pulsable bajo la pregunta) y el atajo Ctrl + Enter junto al botón «Iniciar debate» | `DebateApp.tsx`, `page.module.css` | Petición del usuario |
+| 2026-12-02 | BoopFace servido desde `public/vendor` (Turbopack no empaqueta sus *skins*): script `copiar-boopface.mjs` en `predev`/`prebuild`, carpeta ignorada en git | `scripts/copiar-boopface.mjs` (nuevo), `package.json`, `.gitignore`, `RobotAvatar.tsx` | Necesario para las *skins* |
+| 2026-12-02 | Tope de 1500 tokens para DeepSeek (`num_predict`) tras una moderación de más de 180 s | `server/providers.ts`, `streamReply.ts` | Evitar esperas de 3 minutos |
+| 2026-12-02 | `useNarrator` comprueba el valor de `speechSynthesis`, no solo que exista | `useNarrator.ts` | Robustez (lo detectó una prueba) |
+| 2026-12-02 | Pruebas: `expresiones.test.mts` (9/9), `avatares-28.mjs` (23/23), `voz-simulada.mjs` con el debate real nuevo (9/9); 2 debates reales de 1 ronda (uno dio 504 en la moderación); documentación en README, `pruebas/README.md` y aquí | `pruebas/`, `README.md`, `memory.md` | Comprobar la actividad |
+| 2026-12-02 | El atajo «Ctrl + Enter» queda siempre a la izquierda del botón «Iniciar debate», en la misma línea (antes, en pantallas estrechas, saltaba debajo) | `page.module.css` | Petición del usuario |
+| 2026-12-02 | Revisión del prompt del profesor (`prompt-ollama-vercel.md`): los 4 puntos están hechos (explicación, `streamReply` en `src/lib`, `OLLAMA_ORIGINS` con comprobación por curl —verificada: 204 con el origen de Vercel, 403 con otro— y limitaciones). Corregido en el README el nombre del panel «Modo navegador» | `README.md` | Pregunta del usuario |
