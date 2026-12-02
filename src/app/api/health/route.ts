@@ -1,7 +1,10 @@
 // GET /api/health — estado de las integraciones (sin mostrar nunca el valor de las claves).
+import { connection } from "next/server";
 import { config, ollamaHeaders } from "@/lib/server/providers";
 
 export async function GET(): Promise<Response> {
+  // Estado en vivo: se calcula en cada petición, nunca al compilar (cacheComponents está activado).
+  await connection();
   const tagsUrl = config.ollama.url.replace(/\/api\/chat$/, "/api/tags");
   const local = ["127.0.0.1", "localhost"].includes(new URL(tagsUrl).hostname);
   const wanted = config.ollama.model.includes(":") ? config.ollama.model : `${config.ollama.model}:latest`;

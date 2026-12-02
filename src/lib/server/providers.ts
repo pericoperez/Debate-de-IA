@@ -36,14 +36,16 @@ export const config = {
     // 127.0.0.1 en lugar de "localhost": en Windows Node puede resolver localhost a ::1 (IPv6)
     // y Ollama escucha por defecto solo en IPv4.
     get url() {
-      return (process.env.OLLAMA_URL || "http://127.0.0.1:11434").replace(/\/$/, "") + "/api/chat";
+      // trim + quitar BOM: un valor enviado por una tubería de Windows puede traer caracteres invisibles.
+      const base = (process.env.OLLAMA_URL || "").replace(/^﻿/, "").trim() || "http://127.0.0.1:11434";
+      return base.replace(/\/$/, "") + "/api/chat";
     },
     get model() {
       return process.env.OLLAMA_MODEL || "deepseek-r1:8b";
     },
     /** Token del proxy (tunel/ollama-proxy.mjs) cuando Ollama se usa a través de un túnel. */
     get token() {
-      return process.env.OLLAMA_PROXY_TOKEN || "";
+      return (process.env.OLLAMA_PROXY_TOKEN || "").replace(/^﻿/, "").trim();
     },
   },
   get timeoutMs() {

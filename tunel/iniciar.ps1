@@ -64,8 +64,11 @@ if ($SinDesplegar) { Write-Host "`nTúnel listo. No se ha cambiado Vercel."; exi
 
 # 4) Guardar la nueva URL en Vercel y redesplegar
 Write-Host "Actualizando OLLAMA_URL en Vercel y desplegando (1-2 min)..." -ForegroundColor Cyan
-$url | npx --yes vercel@latest env add OLLAMA_URL production --sensitive --force | Out-Null
+# El valor se pasa por stdin desde Node: una tubería de Windows PowerShell añadiría caracteres invisibles.
+node -e "require('child_process').execSync('npx --yes vercel@latest env add OLLAMA_URL production --sensitive --force', { input: process.argv[1], stdio: ['pipe', 'ignore', 'inherit'] })" $url
+if ($LASTEXITCODE -ne 0) { throw "No se pudo guardar OLLAMA_URL en Vercel." }
 npx --yes vercel@latest deploy --prod --yes | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "El despliegue en Vercel ha fallado. Revisa: npx vercel inspect <url> --logs" }
 $health = Invoke-RestMethod "https://debate-de-ia.vercel.app/api/health" -TimeoutSec 30
 if ($health.ollama.reachable -and $health.ollama.modelInstalled) {
   Write-Host "`nLISTO: https://debate-de-ia.vercel.app ya llega a DeepSeek a través del túnel." -ForegroundColor Green
