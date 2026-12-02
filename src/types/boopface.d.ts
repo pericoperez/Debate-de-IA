@@ -14,6 +14,8 @@ declare module "react" {
         "idle-gaze"?: "true" | "false";
         petting?: "true" | "false";
         "antenna-drag"?: "true" | "false";
+        "eye-style"?: "sharp";
+        antenna?: "false";
       };
     }
   }

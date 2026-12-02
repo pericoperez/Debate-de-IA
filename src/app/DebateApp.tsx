@@ -85,7 +85,7 @@ export default function DebateApp() {
               return (
                 <label key={who} className={`${styles.fighter} ${styles[who]}`}>
                   <span className={styles.fighterHead}>
-                    <RobotAvatar who={who} size={52} mood={loading ? "waiting" : "idle"} />
+                    <RobotAvatar who={who} personality={profiles[who]} size={56} mood={loading ? "waiting" : "idle"} loop />
                     <span>
                       <span className={styles.fighterName}>{LABEL[who]}</span>
                       <span className={styles.fighterRole}>Personalidad</span>
@@ -213,7 +213,7 @@ function Turns({ turns }: { turns: Turn[] }) {
     <section className={styles.turns}>
       {turns.map((t) => (
         <article key={t.turn} className={`${styles.turn} ${styles[`turn_${t.speaker}`]}`}>
-          <RobotAvatar who={t.speaker} size={44} />
+          <RobotAvatar who={t.speaker} personality={t.profile} size={44} />
           <div className={styles.bubble}>
             <header>
               <strong>
