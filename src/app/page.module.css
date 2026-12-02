@@ -1,0 +1,161 @@
+.main {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 40px 20px 80px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.header h1 {
+  font-size: 2rem;
+  margin-bottom: 6px;
+}
+
+.header p {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.card h2 {
+  font-size: 1.15rem;
+}
+
+.card h3 {
+  font-size: 0.95rem;
+  margin-top: 6px;
+}
+
+.card ul {
+  padding-left: 20px;
+  line-height: 1.5;
+}
+
+.row {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 200px;
+  font-size: 0.9rem;
+}
+
+.field span {
+  font-weight: 600;
+}
+
+.field small {
+  color: var(--muted);
+}
+
+.card textarea,
+.card select {
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.card textarea {
+  resize: vertical;
+}
+
+.button {
+  font: inherit;
+  font-weight: 600;
+  padding: 10px 18px;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.turns {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.turn {
+  border-radius: 12px;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  max-width: 88%;
+}
+
+.turn header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.turn p {
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.openai {
+  align-self: flex-start;
+  background: var(--openai-bg);
+}
+
+.mistral {
+  align-self: flex-end;
+  background: var(--mistral-bg);
+}
+
+.moderation {
+  border-color: var(--accent);
+}
+
+.meta {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.error {
+  border-color: var(--danger);
+}
+
+.error h2,
+.errorText {
+  color: var(--danger);
+}
+
+.stream {
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+
+details.card summary {
+  cursor: pointer;
+  font-weight: 600;
+}
