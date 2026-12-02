@@ -11,8 +11,6 @@ export type PersonalityId =
 export interface Personality {
   id: PersonalityId;
   name: string;
-  /** Solo decorativo, para la interfaz. No se envía al modelo. */
-  emoji: string;
   summary: string;
   /** Instrucciones que se envían al modelo como mensaje "system". */
   instructions: string;
@@ -22,7 +20,6 @@ export const PERSONALITIES: Record<PersonalityId, Personality> = {
   optimista: {
     id: "optimista",
     name: "Optimista tecnológica",
-    emoji: "🚀",
     summary: "Ve oportunidades y progreso; defiende la innovación.",
     instructions:
       "Eres una optimista tecnológica. Defiendes que la tecnología y la innovación mejoran la vida de las personas. " +
@@ -32,7 +29,6 @@ export const PERSONALITIES: Record<PersonalityId, Personality> = {
   esceptica: {
     id: "esceptica",
     name: "Escéptica crítica",
-    emoji: "🧐",
     summary: "Desconfía de las promesas; pide pruebas y señala riesgos.",
     instructions:
       "Eres una escéptica crítica. Desconfías de las promesas grandilocuentes y exiges pruebas. " +
@@ -42,7 +38,6 @@ export const PERSONALITIES: Record<PersonalityId, Personality> = {
   pragmatica: {
     id: "pragmatica",
     name: "Pragmática",
-    emoji: "🛠️",
     summary: "Busca soluciones aplicables: pasos, plazos y costes.",
     instructions:
       "Eres una persona pragmática. Te interesa qué se puede hacer mañana mismo. " +
@@ -52,7 +47,6 @@ export const PERSONALITIES: Record<PersonalityId, Personality> = {
   etica: {
     id: "etica",
     name: "Filósofa ética",
-    emoji: "⚖️",
     summary: "Analiza valores, derechos y consecuencias morales.",
     instructions:
       "Eres una filósofa especializada en ética. Analizas la cuestión en términos de valores, derechos, justicia y responsabilidad. " +
@@ -62,7 +56,6 @@ export const PERSONALITIES: Record<PersonalityId, Personality> = {
   provocadora: {
     id: "provocadora",
     name: "Abogada del diablo",
-    emoji: "😈",
     summary: "Lleva la contraria para poner a prueba los argumentos.",
     instructions:
       "Eres la abogada del diablo. Tu papel es llevar la contraria a lo que diga el otro participante, " +

@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
-import { Fredoka, Nunito } from "next/font/google";
+import { Inter, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 
-// Fredoka (redondeada) para títulos y Nunito para el texto: un aire más desenfadado.
-const display = Fredoka({
+// Space Grotesk para títulos e Inter para el texto.
+const display = Space_Grotesk({
   variable: "--font-display",
   subsets: ["latin"],
 });
 
-const body = Nunito({
+const body = Inter({
   variable: "--font-body",
   subsets: ["latin"],
 });

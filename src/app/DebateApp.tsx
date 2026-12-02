@@ -50,17 +50,17 @@ export default function DebateApp() {
     <>
       <header className={styles.hero}>
         <div className={styles.heroInner}>
-          <span className={styles.kicker}>🎙️ Dos IAs, una pregunta</span>
+          <span className={styles.kicker}>OpenAI · Mistral · DeepSeek</span>
           <h1>
             Mesa de debate <span className={styles.highlight}>IA</span>
           </h1>
-          <p>Elige cómo es cada una, lanza la pregunta… y deja que se pongan de acuerdo (o no).</p>
+          <p>Plantea una pregunta, asigna una personalidad a cada modelo y obtén una síntesis moderada del debate.</p>
           <div className={styles.cast}>
             <span className={`${styles.chip} ${styles.chipOpenai}`}>OpenAI</span>
             <span className={styles.vs}>vs</span>
             <span className={`${styles.chip} ${styles.chipMistral}`}>Mistral</span>
             <span className={styles.vs}>·</span>
-            <span className={`${styles.chip} ${styles.chipDeepseek}`}>DeepSeek modera</span>
+            <span className={`${styles.chip} ${styles.chipDeepseek}`}>Modera DeepSeek</span>
           </div>
         </div>
       </header>
@@ -68,7 +68,7 @@ export default function DebateApp() {
       <main className={styles.main}>
         <form className={styles.card} onSubmit={submit}>
           <label className={styles.field}>
-            <span className={styles.label}>¿De qué debatimos?</span>
+            <span className={styles.label}>Pregunta del debate</span>
             <textarea
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
@@ -87,16 +87,13 @@ export default function DebateApp() {
                     <Avatar who={who} />
                     <span>
                       <span className={styles.fighterName}>{LABEL[who]}</span>
-                      <span className={styles.fighterRole}>será…</span>
-                    </span>
-                    <span className={styles.bigEmoji} aria-hidden>
-                      {p.emoji}
+                      <span className={styles.fighterRole}>Personalidad</span>
                     </span>
                   </span>
                   <select value={profiles[who]} onChange={(e) => setProfiles({ ...profiles, [who]: e.target.value as PersonalityId })}>
                     {PERSONALITY_IDS.map((id) => (
                       <option key={id} value={id}>
-                        {PERSONALITIES[id].emoji} {PERSONALITIES[id].name}
+                        {PERSONALITIES[id].name}
                       </option>
                     ))}
                   </select>
@@ -123,7 +120,7 @@ export default function DebateApp() {
               ))}
             </div>
             <button className={styles.button} disabled={loading}>
-              {loading ? "Debatiendo…" : "¡Que empiece el debate! 🔥"}
+              {loading ? "Debatiendo…" : "Iniciar debate"}
             </button>
           </div>
         </form>
@@ -136,14 +133,14 @@ export default function DebateApp() {
               <i />
             </span>
             <p>
-              <strong>OpenAI y Mistral están discutiendo</strong> y luego DeepSeek pondrá orden. Puede tardar un par de minutos.
+              <strong>Debate en curso.</strong> OpenAI y Mistral intercambian argumentos y DeepSeek elaborará la síntesis. Puede tardar uno o dos minutos.
             </p>
           </section>
         )}
 
         {failure && (
           <section className={styles.error} role="alert">
-            <h2>😬 Ha fallado {PART_LABEL[failure.error.failedPart] ?? failure.error.failedPart}</h2>
+            <h2>Error en {PART_LABEL[failure.error.failedPart] ?? failure.error.failedPart}</h2>
             <p>{failure.error.message}</p>
             {failure.error.details && (
               <ul>
@@ -168,7 +165,7 @@ export default function DebateApp() {
               <header className={styles.moderationHead}>
                 <Avatar who="deepseek" />
                 <div>
-                  <h2>Veredicto de la moderadora</h2>
+                  <h2>Síntesis de la moderadora</h2>
                   <p className={styles.metaLight}>
                     DeepSeek · {result.moderation.model} vía Ollama · {(result.moderation.durationMs / 1000).toFixed(1)} s
                   </p>
@@ -176,7 +173,7 @@ export default function DebateApp() {
               </header>
               <div className={styles.verdict}>
                 <div className={styles.agree}>
-                  <h3>✅ En qué coinciden</h3>
+                  <h3>Acuerdos</h3>
                   <ul>
                     {result.moderation.agreements.map((a) => (
                       <li key={a}>{a}</li>
@@ -184,7 +181,7 @@ export default function DebateApp() {
                   </ul>
                 </div>
                 <div className={styles.disagree}>
-                  <h3>⚡ En qué chocan</h3>
+                  <h3>Desacuerdos</h3>
                   <ul>
                     {result.moderation.disagreements.map((d) => (
                       <li key={d}>{d}</li>
@@ -193,7 +190,7 @@ export default function DebateApp() {
                 </div>
               </div>
               <div className={styles.openQuestion}>
-                <h3>❓ La pregunta que queda en el aire</h3>
+                <h3>Cuestión abierta</h3>
                 <p>{result.moderation.openQuestion}</p>
               </div>
             </section>
@@ -223,7 +220,7 @@ function Turns({ turns }: { turns: Turn[] }) {
           <div className={styles.bubble}>
             <header>
               <strong>
-                {LABEL[t.speaker]} · {PERSONALITIES[t.profile]?.emoji} {t.profileName}
+                {LABEL[t.speaker]} · {t.profileName}
               </strong>
               <span className={styles.meta}>
                 turno {t.turn} · {t.model} · {(t.durationMs / 1000).toFixed(1)} s
@@ -271,7 +268,7 @@ function BrowserModeration({ result }: { result: DebateResponse }) {
 
   return (
     <details className={styles.extra}>
-      <summary>🧪 Modo navegador: moderar en streaming desde este navegador</summary>
+      <summary>Modo navegador: generar la síntesis en streaming desde este navegador</summary>
       <p className={styles.meta}>
         Con «Ollama» el navegador llama directamente a tu Ollama local; con «OpenAI» pasa por /api/openai para no exponer la
         clave.
