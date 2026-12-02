@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import type { Debater, DebateResponse, ErrorResponse, Turn } from "@/lib/debate-types";
 import { PERSONALITIES, PERSONALITY_IDS, type PersonalityId } from "@/lib/personalities";
 import { streamReply, type StreamProvider } from "@/lib/streamReply";
+import RobotAvatar, { type RobotWho } from "./RobotAvatar";
 import styles from "./page.module.css";
 
 const LABEL: Record<Debater, string> = { openai: "OpenAI", mistral: "Mistral" };
@@ -84,7 +85,7 @@ export default function DebateApp() {
               return (
                 <label key={who} className={`${styles.fighter} ${styles[who]}`}>
                   <span className={styles.fighterHead}>
-                    <Avatar who={who} />
+                    <RobotAvatar who={who} size={52} mood={loading ? "waiting" : "idle"} />
                     <span>
                       <span className={styles.fighterName}>{LABEL[who]}</span>
                       <span className={styles.fighterRole}>Personalidad</span>
@@ -127,11 +128,7 @@ export default function DebateApp() {
 
         {loading && (
           <section className={styles.loading} aria-live="polite">
-            <span className={styles.dots} aria-hidden>
-              <i />
-              <i />
-              <i />
-            </span>
+            <RobotAvatar who="deepseek" size={52} mood="waiting" />
             <p>
               <strong>Debate en curso.</strong> OpenAI y Mistral intercambian argumentos y DeepSeek elaborará la síntesis. Puede tardar uno o dos minutos.
             </p>
@@ -140,7 +137,10 @@ export default function DebateApp() {
 
         {failure && (
           <section className={styles.error} role="alert">
-            <h2>Error en {PART_LABEL[failure.error.failedPart] ?? failure.error.failedPart}</h2>
+            <header className={styles.errorHead}>
+              {failedRobot(failure) && <RobotAvatar who={failedRobot(failure)!} size={48} mood="failure" />}
+              <h2>Error en {PART_LABEL[failure.error.failedPart] ?? failure.error.failedPart}</h2>
+            </header>
             <p>{failure.error.message}</p>
             {failure.error.details && (
               <ul>
@@ -163,7 +163,7 @@ export default function DebateApp() {
             <Turns turns={result.turns} />
             <section className={styles.moderation}>
               <header className={styles.moderationHead}>
-                <Avatar who="deepseek" />
+                <RobotAvatar who="deepseek" size={56} mood="success" />
                 <div>
                   <h2>Síntesis de la moderadora</h2>
                   <p className={styles.metaLight}>
@@ -202,13 +202,10 @@ export default function DebateApp() {
   );
 }
 
-function Avatar({ who }: { who: Debater | "deepseek" }) {
-  const letter = who === "openai" ? "O" : who === "mistral" ? "M" : "D";
-  return (
-    <span className={`${styles.avatar} ${styles[`avatar_${who}`]}`} aria-hidden>
-      {letter}
-    </span>
-  );
+/** Robot de la parte que ha fallado (ninguno si el fallo es de validación). */
+function failedRobot(failure: ErrorResponse): RobotWho | null {
+  const part = failure.error.failedPart;
+  return part === "openai" || part === "mistral" ? part : part === "ollama" ? "deepseek" : null;
 }
 
 function Turns({ turns }: { turns: Turn[] }) {
@@ -216,7 +213,7 @@ function Turns({ turns }: { turns: Turn[] }) {
     <section className={styles.turns}>
       {turns.map((t) => (
         <article key={t.turn} className={`${styles.turn} ${styles[`turn_${t.speaker}`]}`}>
-          <Avatar who={t.speaker} />
+          <RobotAvatar who={t.speaker} size={44} />
           <div className={styles.bubble}>
             <header>
               <strong>

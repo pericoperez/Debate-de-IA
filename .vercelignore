@@ -1,0 +1,7 @@
+# No subir a Vercel: claves locales, registros (contienen la URL del túnel) ni artefactos.
+.env*
+!.env.example
+logs/
+.next/
+node_modules/
+.vercel/

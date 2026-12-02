@@ -41,6 +41,10 @@ export const config = {
     get model() {
       return process.env.OLLAMA_MODEL || "deepseek-r1:8b";
     },
+    /** Token del proxy (tunel/ollama-proxy.mjs) cuando Ollama se usa a través de un túnel. */
+    get token() {
+      return process.env.OLLAMA_PROXY_TOKEN || "";
+    },
   },
   get timeoutMs() {
     return num(process.env.PROVIDER_TIMEOUT_MS, 45_000);
@@ -154,22 +158,86 @@ async function chatCompletion(provider: "openai" | "mistral", messages: ChatMess
 export const callOpenAI = (messages: ChatMessage[]) => chatCompletion("openai", messages);
 export const callMistral = (messages: ChatMessage[]) => chatCompletion("mistral", messages);
 
-/** Comprueba que Ollama responde y que el modelo está descargado (GET /api/tags, 3 s). */
+// ---------------------------------------------------------------------------
+// Ollama (DeepSeek). En local se llama directamente a 127.0.0.1:11434. Desplegado en Vercel,
+// OLLAMA_URL apunta a un túnel (Cloudflare) y cada petición lleva el token del proxy.
+// ---------------------------------------------------------------------------
+
+/** Cabeceras para Ollama: el token del proxy si está configurado (nunca se registra). */
+export function ollamaHeaders(): Record<string, string> {
+  return config.ollama.token ? { Authorization: `Bearer ${config.ollama.token}` } : {};
+}
+
+const UNAVAILABLE_HINT =
+  "Comprueba que Ollama está en marcha (app de Ollama u «ollama serve») y, si se usa a través del túnel, " +
+  "que el proxy y cloudflared siguen abiertos en el ordenador que lo aloja.";
+
+function ollamaNetworkError(err: unknown, origin: string, timeoutMs: number): ProviderError {
+  const name = (err as Error)?.name;
+  if (name === "TimeoutError" || name === "AbortError") {
+    return new ProviderError(
+      "ollama",
+      "PROVIDER_TIMEOUT",
+      `Ollama no respondió en ${Math.round(timeoutMs / 1000)} s (tiempo de espera agotado).`,
+    );
+  }
+  const cause = (err as { cause?: { code?: string } })?.cause?.code;
+  return new ProviderError(
+    "ollama",
+    "PROVIDER_UNAVAILABLE",
+    `No se pudo conectar con Ollama en ${origin}${cause ? ` (${cause})` : ""}. ${UNAVAILABLE_HINT}`,
+  );
+}
+
+function ollamaStatusError(status: number, origin: string, body: string): ProviderError {
+  if (status === 401 || status === 403) {
+    return new ProviderError(
+      "ollama",
+      "PROVIDER_CONFIG",
+      `El proxy de Ollama rechazó la petición (HTTP ${status}). Revisa OLLAMA_PROXY_TOKEN en el servidor.`,
+      status,
+    );
+  }
+  if (status === 404) {
+    return new ProviderError(
+      "ollama",
+      "PROVIDER_CONFIG",
+      `Ollama no tiene el modelo ${config.ollama.model}. Ejecuta: ollama pull ${config.ollama.model}`,
+      status,
+    );
+  }
+  // 502/503/530…: el túnel o el proxy responden pero Ollama (o el propio proxy) no está detrás.
+  if (status >= 500) {
+    return new ProviderError(
+      "ollama",
+      "PROVIDER_UNAVAILABLE",
+      `Ollama no está disponible en ${origin} (HTTP ${status}). ${UNAVAILABLE_HINT}`,
+      status,
+    );
+  }
+  return new ProviderError(
+    "ollama",
+    "PROVIDER_HTTP_ERROR",
+    `Ollama devolvió HTTP ${status}: ${redact(body).slice(0, 200)}`,
+    status,
+  );
+}
+
+/** Comprueba que Ollama responde y que el modelo está descargado (GET /api/tags). */
 export async function checkOllama(): Promise<void> {
   const tagsUrl = config.ollama.url.replace(/\/api\/chat$/, "/api/tags");
   const origin = new URL(tagsUrl).origin;
+  const timeoutMs = 8000;
   let res: Response;
   try {
-    res = await fetch(tagsUrl, { signal: AbortSignal.timeout(3000), cache: "no-store" });
+    res = await fetch(tagsUrl, { headers: ollamaHeaders(), signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
   } catch (err) {
-    const name = (err as Error)?.name;
-    const cause = (err as { cause?: { code?: string } })?.cause?.code;
-    throw new ProviderError(
-      "ollama",
-      name === "TimeoutError" ? "PROVIDER_TIMEOUT" : "PROVIDER_UNAVAILABLE",
-      `Ollama no está disponible en ${origin}${cause ? ` (${cause})` : ""}. ` +
-        "Arranca Ollama (app de Ollama u «ollama serve») y vuelve a intentarlo. No se ha llamado a OpenAI ni a Mistral.",
-    );
+    const e = ollamaNetworkError(err, origin, timeoutMs);
+    throw new ProviderError("ollama", e.code, `${e.message} No se ha llamado a OpenAI ni a Mistral.`);
+  }
+  if (!res.ok) {
+    const e = ollamaStatusError(res.status, origin, await res.text().catch(() => ""));
+    throw new ProviderError("ollama", e.code, `${e.message} No se ha llamado a OpenAI ni a Mistral.`, res.status);
   }
   const data = (await res.json().catch(() => ({}))) as { models?: { name: string }[] };
   const wanted = config.ollama.model.includes(":") ? config.ollama.model : `${config.ollama.model}:latest`;
@@ -182,27 +250,77 @@ export async function checkOllama(): Promise<void> {
   }
 }
 
-/** Llama a DeepSeek en Ollama pidiendo una salida JSON que cumpla `schema` (structured outputs). */
+async function* ndjsonLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buffer.indexOf("\n")) !== -1) {
+      const line = buffer.slice(0, nl).trim();
+      buffer = buffer.slice(nl + 1);
+      if (line) yield line;
+    }
+  }
+  if (buffer.trim()) yield buffer.trim();
+}
+
+/**
+ * Llama a DeepSeek en Ollama pidiendo una salida JSON que cumpla `schema` (structured outputs).
+ * Usa streaming (NDJSON): los datos empiezan a llegar enseguida, de modo que un túnel o proxy con
+ * límite de espera (Cloudflare corta a los ~100 s sin respuesta) no interrumpe una moderación lenta.
+ */
 export async function callOllamaJson<T>(messages: ChatMessage[], schema: object): Promise<T> {
   const { url, model } = config.ollama;
-  const data = (await postJson(
-    "ollama",
-    url,
-    {},
-    {
-      model,
-      messages,
-      stream: false,
-      format: schema,
-      // deepseek-r1 es un modelo de razonamiento: desactivamos el bloque <think> para que
-      // devuelva directamente el JSON (y tarde menos).
-      think: false,
-      options: { temperature: 0.2, num_ctx: 8192 },
-    },
-    config.ollamaTimeoutMs,
-  )) as { message?: { content?: string } };
+  const origin = new URL(url).origin;
+  const timeoutMs = config.ollamaTimeoutMs;
 
-  const content = (data.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...ollamaHeaders() },
+      body: JSON.stringify({
+        model,
+        messages,
+        stream: true,
+        format: schema,
+        // deepseek-r1 es un modelo de razonamiento: desactivamos el bloque <think> para que
+        // devuelva directamente el JSON (y tarde menos).
+        think: false,
+        options: { temperature: 0.2, num_ctx: 8192 },
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+      cache: "no-store",
+    });
+  } catch (err) {
+    throw ollamaNetworkError(err, origin, timeoutMs);
+  }
+  if (!res.ok || !res.body) {
+    throw ollamaStatusError(res.status, origin, await res.text().catch(() => ""));
+  }
+
+  let content = "";
+  try {
+    for await (const line of ndjsonLines(res.body)) {
+      const chunk = JSON.parse(line) as { message?: { content?: string }; error?: string; done?: boolean };
+      if (chunk.error) throw new ProviderError("ollama", "PROVIDER_BAD_RESPONSE", `Ollama: ${redact(chunk.error)}`);
+      content += chunk.message?.content ?? "";
+      if (chunk.done) break;
+    }
+  } catch (err) {
+    if (err instanceof ProviderError) throw err;
+    if (err instanceof SyntaxError) {
+      throw new ProviderError("ollama", "PROVIDER_BAD_RESPONSE", "Ollama devolvió una línea que no es JSON.");
+    }
+    const e = ollamaNetworkError(err, origin, timeoutMs);
+    throw new ProviderError("ollama", e.code, `Se cortó la respuesta de Ollama a mitad: ${e.message}`);
+  }
+
+  content = content.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
   try {
     return JSON.parse(content) as T;
   } catch {

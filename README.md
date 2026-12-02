@@ -5,6 +5,9 @@ una pregunta con la personalidad que elige el usuario. Al terminar, el servidor 
 (`deepseek-r1:8b`) en local mediante **Ollama**, que actúa de moderadora y devuelve acuerdos, desacuerdos y una cuestión abierta.
 
 Next.js 16 (App Router) + TypeScript, sin dependencias de SDK: las tres integraciones son `fetch` desde el servidor.
+Los avatares de cada IA son el Web Component [BoopFace](https://github.com/CX-ArtLab/BoopFace).
+
+**Versión desplegada: https://debate-de-ia.vercel.app**
 
 ## Puesta en marcha
 
@@ -116,7 +119,33 @@ Guarda las respuestas en `pruebas/resultados/` y muestra el final de `logs/servi
 
 ---
 
-## Extra: la app desplegada en Vercel y Ollama
+## Despliegue en Vercel: Ollama a través de un túnel con token
+
+En Vercel, `/api/debate` se ejecuta en los servidores de Vercel, que no pueden ver el `localhost` de este PC. Para que el
+**servidor** siga siendo quien envía el diálogo a DeepSeek (como pide el enunciado), Ollama se expone con un túnel:
+
+```
+Vercel /api/debate ──HTTPS + Authorization: Bearer <token>──► túnel Cloudflare ──► tunel/ollama-proxy.mjs ──► Ollama :11434
+```
+
+- `tunel/ollama-proxy.mjs` exige el token `OLLAMA_PROXY_TOKEN` (401 sin él) y solo permite `GET /api/tags`, `GET /api/version`
+  y `POST /api/chat` (403 para el resto: no se pueden borrar ni descargar modelos).
+- La moderación se pide **en streaming** (NDJSON) para que el túnel no corte las respuestas lentas (Cloudflare corta a los ~100 s sin datos).
+- `/api/health` no publica la URL del túnel.
+- Variables en Vercel (Production, marcadas como *sensitive*): `OPENAI_API_KEY`, `MISTRAL_API_KEY`, `OLLAMA_URL` (URL del túnel)
+  y `OLLAMA_PROXY_TOKEN`.
+
+**Para que la web funcione, este PC debe estar encendido** con Ollama, el proxy y el túnel abiertos. Después de reiniciar:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tuneliniciar.ps1
+```
+
+El script arranca Ollama, el proxy y `cloudflared`. Como el túnel gratuito (*quick tunnel*) cambia de URL cada vez que se
+abre, también guarda la nueva URL en Vercel (`OLLAMA_URL`) y vuelve a desplegar. Si el PC está apagado, la web responde con
+el error controlado `503 · failedPart: "ollama"`.
+
+## Extra: modo navegador (alternativa sin túnel)
 
 ### Por qué falla `/api/...` → `localhost:11434` en Vercel
 

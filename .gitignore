@@ -43,3 +43,6 @@ next-env.d.ts
 
 # registros del servidor
 /logs/
+
+.vercel
+.env*
