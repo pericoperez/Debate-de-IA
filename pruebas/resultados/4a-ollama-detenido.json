@@ -1,0 +1,1 @@
+{"requestId":"116df53a","error":{"code":"PROVIDER_UNAVAILABLE","failedPart":"ollama","stage":"comprobacion","message":"Ollama no está disponible en http://127.0.0.1:11434 (ECONNREFUSED). Arranca Ollama (app de Ollama u «ollama serve») y vuelve a intentarlo. No se ha llamado a OpenAI ni a Mistral."},"partialTurns":[]}
